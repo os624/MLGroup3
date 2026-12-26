@@ -4,7 +4,6 @@
 ## In this file :
 ## PART I : setting the working environment and merging the learning data into a single database
 ## PART 2 : handling missing data & sanity checks
-##
 ######################################################################################################
 
 # Packages used
@@ -12,6 +11,7 @@
 library(tidyr)
 library(readr)
 library(dplyr)
+install.packages("utf8", repos = "https://cloud.r-project.org")
 
 ###################################################################################################
 ## PART 1 : setting the working environment and merging the learning data into a single database ##
@@ -41,6 +41,23 @@ learning_set_merged <- Reduce(
 )
 
 write.csv(learning_set_merged, "learning_set_merged.csv", row.names = FALSE)
+
+##Learning set complemented with additional socio-economic information : rename first the columns of the different datasets with the name on the learning set (to be used for the merge), before doing it. The names of the corresponding files are each time in parentheses. The label columns are also renamed in the same format as the merging key to avoid confusion
+
+#a)merge done with insee_code (city_admin.csv, city_loc.csv, city_pop.csv)
+#b)merge done with activity_type (code_activity_type.csv)
+#c)merge done with club(code_club.csv)
+#d)merge done with contract_type.x (code_contract_type.csv)
+#e)merge done with economic_sector.y(code_economic_sector.csv)
+#f)merge done with employee_count.y(code_employee_count.csv)
+#g)merge done with employer_type.y(code_employer_type.csv)
+#h)merge done with employment_type (code_employment_type.csv)
+#i)merge done with highest_diploma (code_highest_diploma.csv)
+#j)merge done with household_type(code)
+
+
+
+learning_set_merged_complete
 
 ## Data cleaning checks
 
@@ -105,7 +122,7 @@ write.csv(na_summary, "na_summary.csv")
 ## Sanity checks
 
 # INSEE code
-summarize(learning_set_merged$insee_code)
+learning_set_merged$insee_code
 # INSEE codes have the right format
 
 # Claude suggestions (to complement and check)
