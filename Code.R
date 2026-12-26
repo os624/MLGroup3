@@ -42,7 +42,13 @@ learning_set_merged <- Reduce(
 
 write.csv(learning_set_merged, "learning_set_merged.csv", row.names = FALSE)
 
+
 ##Learning set complemented with additional socio-economic information : rename first the columns of the different datasets with the name on the learning set (to be used for the merge), before doing it. The names of the corresponding files are each time in parentheses. The label columns are also renamed in the same format as the merging key to avoid confusion
+names(learning_set_merged)
+##list of variables present in two columns (but the only difference is .x or .y in the end)
+#job_department, contract_type, working_hours,job_description,employer_type,job_category,employee_count, economic_sector,working_conditions
+#possible explanation : in some cases, it correspond to the value we want to predict (.y) and in other cases, it is used as metaparameter to predict something else (.x)
+#methodological choice : realize two merges, to have each time the correct associated label ?
 
 #a)merge done with insee_code (city_admin.csv, city_loc.csv, city_pop.csv)
 #b)merge done with activity_type (code_activity_type.csv)
@@ -53,7 +59,10 @@ write.csv(learning_set_merged, "learning_set_merged.csv", row.names = FALSE)
 #g)merge done with employer_type.y(code_employer_type.csv)
 #h)merge done with employment_type (code_employment_type.csv)
 #i)merge done with highest_diploma (code_highest_diploma.csv)
-#j)merge done with household_type(code)
+#j)merge done with household_type(code_household_type.csv)
+#k)merge done with job_category.x(code_job_category.csv)
+#l)merge done with job_description (code_job_description.csv)
+#m)merge done with
 
 
 
