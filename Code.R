@@ -6,18 +6,21 @@
 ## PART 2 : handling missing data & sanity checks
 ######################################################################################################
 
+#Setting the working directory
+setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files")
 # Packages used
 
 library(tidyr)
 library(readr)
 library(dplyr)
-install.packages("utf8", repos = "https://cloud.r-project.org")
+library(utf8)
+#install.packages("utf8", repos = "https://cloud.r-project.org")
 
 ###################################################################################################
 ## PART 1 : setting the working environment and merging the learning data into a single database ##
 ###################################################################################################
 
-## Learning set into a single dataset
+## Step 1 : Learning set into a single dataset
 
 learn_dataset <- read.csv("project-3-files/learn_dataset.csv")
 learn_dataset_club <- read.csv("project-3-files/learn_dataset_club.csv")
@@ -42,31 +45,68 @@ learning_set_merged <- Reduce(
 
 write.csv(learning_set_merged, "learning_set_merged.csv", row.names = FALSE)
 
-
-##Learning set complemented with additional socio-economic information : rename first the columns of the different datasets with the name on the learning set (to be used for the merge), before doing it. The names of the corresponding files are each time in parentheses. The label columns are also renamed in the same format as the merging key to avoid confusion
+## Step 2 : Learning set complemented with additional socio-economic information : 
 names(learning_set_merged)
-##list of variables present in two columns (but the only difference is .x or .y in the end)
+#list of variables present in two columns (but the only difference is .x or .y in the end)
 #job_department, contract_type, working_hours,job_description,employer_type,job_category,employee_count, economic_sector,working_conditions
 #possible explanation : in some cases, it correspond to the value we want to predict (.y) and in other cases, it is used as metaparameter to predict something else (.x)
-#methodological choice : realize two merges, to have each time the correct associated label ?
+#methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. For the labels, the modalities are also renamed instead of having the different codes
 
-#a)merge done with insee_code (city_admin.csv, city_loc.csv, city_pop.csv)
-#b)merge done with activity_type (code_activity_type.csv)
+#a)merge done with insee_code (city_adm.csv, city_loc.csv, city_pop.csv)
+city_adm <- read.csv("city_adm.csv")
+city_loc <- read.csv("city_loc.csv")
+city_pop <- read.csv("city_pop.csv")
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "insee_code", all = TRUE),
+  list(
+    learning_set_merged,city_pop, city_loc, city_adm
+  )
+)
+
+#b)changing labels for activity_type using code_activity_type.csv
+code_activity_type <- read.csv("code_activity_type.csv")
+learning_set_complete$activity_type <- factor(learning_set_complete$activity_type,levels=code_activity_type$Code,labels=code_activity_type$Libellé)
+
 #c)merge done with club(code_club.csv)
-#d)merge done with contract_type.x (code_contract_type.csv)
-#e)merge done with economic_sector.y(code_economic_sector.csv)
-#f)merge done with employee_count.y(code_employee_count.csv)
-#g)merge done with employer_type.y(code_employer_type.csv)
+code_club <- read.csv("code_club.csv")
+names(code_club)[names(code_club)=="Code"] <- "club"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "club", all = TRUE),
+  list(
+    learning_set_complete,code_club
+  )
+)
+
+#d)changing labels for contract_type.x and contract_type.y using code_contract_type.csv
+code_contract_type <- read.csv("code_contract_type.csv")
+learning_set_complete$contract_type.x <- factor(learning_set_complete$contract_type.x,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
+learning_set_complete$contract_type.y <- factor(learning_set_complete$contract_type.y,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
+
+#e)changing labels for economic_sector.x and economic_sector.y using code_economic_sector.csv
+code_economic_sector <- read.csv("code_economic_sector.csv")
+learning_set_complete$economic_sector.x <- factor(learning_set_complete$economic_sector.x,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
+learning_set_complete$economic_sector.y <- factor(learning_set_complete$economic_sector.y,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
+
+#f)changing labels for employee_count.x and employee_count.y using code_employee_count.csv
+code_employee_count <- read.csv("code_employee_count.csv")
+learning_set_complete$employee_count.x <- factor(learning_set_complete$employee_count.x,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
+learning_set_complete$employee_count.y <- factor(learning_set_complete$employee_count.y,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
+
+#g)changing labels for employer_type.x and employer_type.y using code_employer_type.csv
+code_employer_type <- read.csv("code_employer_type.csv")
+learning_set_complete$employer_type.x <- factor(learning_set_complete$employer_type.x,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
+learning_set_complete$employer_type.y <- factor(learning_set_complete$employer_type.y,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
+
 #h)merge done with employment_type (code_employment_type.csv)
 #i)merge done with highest_diploma (code_highest_diploma.csv)
 #j)merge done with household_type(code_household_type.csv)
 #k)merge done with job_category.x(code_job_category.csv)
-#l)merge done with job_description (code_job_description.csv)
-#m)merge done with
+#l)merge done with job_description (code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv, code_job_description_n2.csv)
+#m)merge done with occupation_42 (code_occupation_42.csv)
+#n)merge done with working_condition(code_working_conditions.csv)
+#o)merge done with job_department and former_department (departments.csv, regions.csv)
 
-
-
-learning_set_merged_complete
+learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ] #to remove the lines were there is no individual
 
 ## Data cleaning checks
 
