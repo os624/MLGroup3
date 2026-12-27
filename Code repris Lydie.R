@@ -161,13 +161,11 @@ names(learning_set_complete)[names(learning_set_complete)=="Categorie"] <- "cate
 names(learning_set_complete)[names(learning_set_complete)=="Nom.catégorie"] <- "category_name"
 
 
-# d) changing labels and merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
-
+# d) merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
 code_job_description <- read.csv("project-3-files/code_job_description.csv")
 code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv")
 code_job_description_n1 <- read.csv("project-3-files/code_job_description_n1.csv")
 code_job_description_n2 <- read.csv("project-3-files/code_job_description_n2.csv")
-
 
 # merge the additional information for job_description_retired
 code_job_description_retired_map <-code_job_description_map
