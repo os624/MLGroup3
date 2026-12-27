@@ -3,6 +3,7 @@
 ## Lydie LAZURE & Orélia SINE
 ## In this file :
 ## PART I : setting the working environment and merging the learning data and labels descriptions into a single database
+## PART I : setting the working environment and merging the learning data into a single database
 ## PART 2 : handling missing data & sanity checks
 ######################################################################################################
 
@@ -36,16 +37,38 @@ learn_dataset_retired_former <- read.csv("learn_dataset_retired_former.csv")
 colnames(learn_dataset_retired_former)
 
 learn_dataset_retired_jobs <- read.csv("learn_dataset_retired_jobs.csv")
+###################################################################################################
+## PART 1 : setting the working environment and merging the learning data into a single database ##
+###################################################################################################
+
+## Step 1 : Learning set into a single dataset
+
+learn_dataset <- read.csv("project-3-files/learn_dataset.csv")
+colnames(learn_dataset)
+
+learn_dataset_club <- read.csv("project-3-files/learn_dataset_club.csv")
+colnames(learn_dataset_club)
+
+learn_dataset_employment_type <- read.csv("project-3-files/learn_dataset_employment_type.csv")
+colnames(learn_dataset_employment_type)
+
+learn_dataset_job <- read.csv("project-3-files/learn_dataset_job.csv")
+colnames(learn_dataset_job)
+
+learn_dataset_retired_former <- read.csv("project-3-files/learn_dataset_retired_former.csv")
+colnames(learn_dataset_retired_former)
+
+learn_dataset_retired_jobs <- read.csv("project-3-files/learn_dataset_retired_jobs.csv")
 colnames(learn_dataset_retired_jobs)
 
 # colnames are the same as those for currently working, adding _retired to not intervert
 learn_dataset_retired_jobs <- learn_dataset_retired_jobs %>%
   rename_with(~ paste0(.x, "_retired"), .cols = -person_id)
 colnames(learn_dataset_retired_jobs)
-
 learn_dataset_retired_pension <- read.csv("learn_dataset_retired_pension.csv")
 colnames(learn_dataset_retired_pension)
-
+learn_dataset_retired_pension <- read.csv("project-3-files/learn_dataset_retired_pension.csv")
+colnames(learn_dataset_retired_pension)
 learning_set_merged <- Reduce(
   function(x, y) merge(x, y, by = "person_id", all = TRUE),
   list(
@@ -244,6 +267,7 @@ learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id
 
 
 ## Step 3 Missing data and odd descriptive statistics
+## Missing data and odd descriptive statistics
 
 learning_set_merged %>%
   mutate(across(where(is.character), as.factor)) %>%
@@ -279,6 +303,13 @@ write.csv(na_summary, "na_summary_learning_set_merged.csv")
 #######################################################################################
 
 ## Sanity checks
+write.csv(na_summary, "na_summary.csv")
+
+# We have many missing variables from additional datasets.
+
+####################################################
+## PART 2 : handling missing data & sanity checks ##
+####################################################
 
 # Coherence among individual characteristics
 d <- learning_set_merged %>%
@@ -343,8 +374,11 @@ identical_d <- (job_department == department) %in% TRUE | (is.na(job_department)
 all(identical_d)     # TRUE if all the values are the same for all the lines
 sum(!identical_d)    # number of differences
 learning_set_complete[!identical_d, c("job_department", "department")]   # if the lines are not the same## Contract length (guessing P = permanent job) (TOUJOURS EN COURS)
+# left as is is bad for predictions, or if we should include then in retired (or students)
+# only.
 
 
+## Contract lenght (guessing P = permanent job) (TOUJOURS EN COURS)
 # Inspect target distribution and contract / working-condition cross-tabs
 learning_set_merged %>%
   count(target, sort = TRUE)
