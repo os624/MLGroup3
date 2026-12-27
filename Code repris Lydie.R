@@ -15,28 +15,6 @@ library(tidyr)
 library(readr)
 library(dplyr)
 
-###############################################################################################################################
-## PART 1 : setting the working environment and merging the learning data and additional information into a single database ##
-###############################################################################################################################
-
-## Step 1 : Merging the Learning set into a single dataset
-
-learn_dataset <- read.csv("learn_dataset.csv")
-colnames(learn_dataset)
-
-learn_dataset_club <- read.csv("learn_dataset_club.csv")
-colnames(learn_dataset_club)
-
-learn_dataset_employment_type <- read.csv("learn_dataset_employment_type.csv")
-colnames(learn_dataset_employment_type)
-
-learn_dataset_job <- read.csv("learn_dataset_job.csv")
-colnames(learn_dataset_job)
-
-learn_dataset_retired_former <- read.csv("learn_dataset_retired_former.csv")
-colnames(learn_dataset_retired_former)
-
-learn_dataset_retired_jobs <- read.csv("learn_dataset_retired_jobs.csv")
 ###################################################################################################
 ## PART 1 : setting the working environment and merging the learning data into a single database ##
 ###################################################################################################
@@ -65,8 +43,7 @@ colnames(learn_dataset_retired_jobs)
 learn_dataset_retired_jobs <- learn_dataset_retired_jobs %>%
   rename_with(~ paste0(.x, "_retired"), .cols = -person_id)
 colnames(learn_dataset_retired_jobs)
-learn_dataset_retired_pension <- read.csv("learn_dataset_retired_pension.csv")
-colnames(learn_dataset_retired_pension)
+
 learn_dataset_retired_pension <- read.csv("project-3-files/learn_dataset_retired_pension.csv")
 colnames(learn_dataset_retired_pension)
 learning_set_merged <- Reduce(
@@ -108,9 +85,9 @@ names(learning_set_merged)
 learning_set_merged$insee_code
 # INSEE codes have the right format
 
-city_adm <- read.csv("city_adm.csv")
-city_loc <- read.csv("city_loc.csv")
-city_pop <- read.csv("city_pop.csv")
+city_adm <- read.csv("project-3-files/city_adm.csv")
+city_loc <- read.csv("project-3-files/city_loc.csv")
+city_pop <- read.csv("project-3-files/city_pop.csv")
 names(city_adm)[names(city_adm) == "department"] <- "department_adm"
 names(city_adm)[names(city_adm) == "Nom.de.la.commune"] <- "city_name_adm"
 names(city_adm)[names(city_adm) == "city_type"] <- "city_type_adm"
@@ -121,8 +98,8 @@ learning_set_complete <- Reduce(
   )
 )
 #b)changing labels for departments and regions for job_department, job_department_retired and former_department_retired using departments.csv and regions.csv
-departments <- read.csv("departments.csv")
-regions <- read.csv("regions.csv")
+departments <- read.csv("project-3-files/departments.csv")
+regions <- read.csv("project-3-files/regions.csv")
 names(regions)[names(regions) == "Nom.de.la.région"] <- "Libellé_region"
 names(departments)[names(departments) == "Nom.du.département"] <- "Libellé_department"
 departments$region <- factor(departments$region,levels=regions$region,labels=regions$Libellé_region)
@@ -167,11 +144,11 @@ learning_set_complete$job_department_retired <- NULL ##to remove the column with
 names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "job_department_retired"
 
 #c)changing labels for activity_type using code_activity_type.csv
-code_activity_type <- read.csv("code_activity_type.csv")
+code_activity_type <- read.csv("project-3-files/code_activity_type.csv")
 learning_set_complete$activity_type <- factor(learning_set_complete$activity_type,levels=code_activity_type$Code,labels=code_activity_type$Libellé)
 
 #d)merge done with club(code_club.csv)
-code_club <- read.csv("code_club.csv")
+code_club <- read.csv("project-3-files/code_club.csv")
 names(code_club)[names(code_club)=="Code"] <- "club"
 learning_set_complete <- Reduce(
   function(x, y) merge(x, y, by = "club", all = TRUE),
@@ -184,47 +161,47 @@ names(learning_set_complete)[names(learning_set_complete)=="Catégorie"] <- "cat
 names(learning_set_complete)[names(learning_set_complete)=="Nom.catégorie"] <- "category_name"
 
 #e)changing labels for contract_type and contract_type_retired using code_contract_type.csv
-code_contract_type <- read.csv("code_contract_type.csv")
+code_contract_type <- read.csv("project-3-files/code_contract_type.csv")
 learning_set_complete$contract_type <- factor(learning_set_complete$contract_type,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
 learning_set_complete$contract_type_retired <- factor(learning_set_complete$contract_type_retired,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
 
 #f)changing labels for economic_sector and economic_sector_retired using code_economic_sector.csv
-code_economic_sector <- read.csv("code_economic_sector.csv")
+code_economic_sector <- read.csv("project-3-files/code_economic_sector.csv")
 learning_set_complete$economic_sector <- factor(learning_set_complete$economic_sector,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
 learning_set_complete$economic_sector_retired <- factor(learning_set_complete$economic_sector_retired,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
 
 #g)changing labels for employee_count and employee_count_retired using code_employee_count.csv
-code_employee_count <- read.csv("code_employee_count.csv")
+code_employee_count <- read.csv("project-3-files/code_employee_count.csv")
 learning_set_complete$employee_count <- factor(learning_set_complete$employee_count,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
 learning_set_complete$employee_count_retired <- factor(learning_set_complete$employee_count_retired,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
 
 #h)changing labels for employer_type and employer_type_retired using code_employer_type.csv
-code_employer_type <- read.csv("code_employer_type.csv")
+code_employer_type <- read.csv("project-3-files/code_employer_type.csv")
 learning_set_complete$employer_type <- factor(learning_set_complete$employer_type,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
 learning_set_complete$employer_type_retired <- factor(learning_set_complete$employer_type_retired,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
 
 #i)changing labels for employment_type using code_employment_type.csv
-code_employment_type <- read.csv("code_employment_type.csv")
+code_employment_type <- read.csv("project-3-files/code_employment_type.csv")
 learning_set_complete$employment_type <- factor(learning_set_complete$employment_type,levels=code_employment_type$Code,labels=code_employment_type$Libellé)
 
 #j)changing labels for highest_diploma using code_highest_diploma.csv
-code_highest_diploma <- read.csv("code_highest_diploma.csv")
+code_highest_diploma <- read.csv("project-3-files/code_highest_diploma.csv")
 learning_set_complete$highest_diploma <- factor(learning_set_complete$highest_diploma,levels=code_highest_diploma$Code,labels=code_highest_diploma$Libellé)
 
 #k)changing labels for household_type using code_household_type.csv
-code_household_type <- read.csv("code_household_type.csv")
+code_household_type <- read.csv("project-3-files/code_household_type.csv")
 learning_set_complete$household_type <- factor(learning_set_complete$household_type,levels=code_household_type$Code,labels=code_household_type$Libellé)
 
 #l)changing labels for job_category and job_category_retired using code_job_category.csv
-code_job_category <- read.csv("code_job_category.csv")
+code_job_category <- read.csv("project-3-files/code_job_category.csv")
 learning_set_complete$job_category <- factor(learning_set_complete$job_category,levels=code_job_category$Code,labels=code_job_category$Libellé)
 learning_set_complete$job_category_retired <- factor(learning_set_complete$job_category_retired,levels=code_job_category$Code,labels=code_job_category$Libellé)
 
 #m)changing labels and merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
-code_job_description <- read.csv("code_job_description.csv")
-code_job_description_map <- read.csv("code_job_description_map.csv")
-code_job_description_n1 <- read.csv("code_job_description_n1.csv")
-code_job_description_n2 <- read.csv("code_job_description_n2.csv")
+code_job_description <- read.csv("project-3-files/code_job_description.csv")
+code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv")
+code_job_description_n1 <- read.csv("project-3-files/code_job_description_n1.csv")
+code_job_description_n2 <- read.csv("project-3-files/code_job_description_n2.csv")
 code_job_description_map$N1 <- factor(code_job_description_map$N1,levels=code_job_description_n1$Code,labels=code_job_description_n1$Libellé)
 code_job_description_map$N2 <- factor(code_job_description_map$N2,levels=code_job_description_n2$Code,labels=code_job_description_n2$Libellé)
 code_job_description_map$N3 <- factor(code_job_description_map$N3,levels=code_job_description$Code,labels=code_job_description$Libellé)
@@ -251,7 +228,7 @@ learning_set_complete <- Reduce(
 )
 
 #n)changing labels for occupation_42 and former_occupation_42 using code_occupation_42.csv
-code_occupation_42 <- read.csv("code_occupation_42.csv")
+code_occupation_42 <- read.csv("project-3-files/code_occupation_42.csv")
 learning_set_complete$occupation_42 <- factor(learning_set_complete$occupation_42,levels=code_occupation_42$Code,labels=code_occupation_42$Libellé)
 learning_set_complete$former_occupation_42 <- factor(learning_set_complete$former_occupation_42,levels=code_occupation_42$Code,labels=code_occupation_42$Libellé)
 
