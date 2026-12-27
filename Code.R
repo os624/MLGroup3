@@ -23,12 +23,31 @@ library(utf8)
 ## Step 1 : Learning set into a single dataset
 
 learn_dataset <- read.csv("project-3-files/learn_dataset.csv")
+colnames(learn_dataset)
+
 learn_dataset_club <- read.csv("project-3-files/learn_dataset_club.csv")
+colnames(learn_dataset_club)
+
 learn_dataset_employment_type <- read.csv("project-3-files/learn_dataset_employment_type.csv")
+colnames(learn_dataset_employment_type)
+
 learn_dataset_job <- read.csv("project-3-files/learn_dataset_job.csv")
+colnames(learn_dataset_job)
+
 learn_dataset_retired_former <- read.csv("project-3-files/learn_dataset_retired_former.csv")
+colnames(learn_dataset_retired_former)
+
 learn_dataset_retired_jobs <- read.csv("project-3-files/learn_dataset_retired_jobs.csv")
+colnames(learn_dataset_retired_jobs)
+
+# colnames are the same as those for currently working, adding _retired to not intervert
+learn_dataset_retired_jobs <- learn_dataset_retired_jobs %>%
+  rename_with(~ paste0(.x, "_retired"), .cols = -person_id)
+colnames(learn_dataset_retired_jobs)
+
 learn_dataset_retired_pension <- read.csv("project-3-files/learn_dataset_retired_pension.csv")
+colnames(learn_dataset_retired_pension)
+
 
 learning_set_merged <- Reduce(
   function(x, y) merge(x, y, by = "person_id", all = TRUE),
@@ -46,9 +65,24 @@ learning_set_merged <- Reduce(
 write.csv(learning_set_merged, "learning_set_merged.csv", row.names = FALSE)
 
 ## Step 2 : Learning set complemented with additional socio-economic information : 
+
 names(learning_set_merged)
-#list of variables present in two columns (but the only difference is .x or .y in the end)
-#job_department, contract_type, working_hours,job_description,employer_type,job_category,employee_count, economic_sector,working_conditions
+
+similar_cols <- tibble(column = colnames(learning_set_merged)) %>%
+  mutate(base_name = sub("(_retired|\\.x|\\.y)$", "", column)) %>%
+  group_by(base_name) %>%
+  filter(n() > 1) %>%
+  ungroup() %>%
+  arrange(base_name)
+
+print(similar_cols, n = Inf)
+
+# List of variables present in two columns (but the only difference is .x or .y in the end)
+
+# job_department, contract_type, working_hour
+# job_description,employer_type,job_category
+# employee_count, economic_sector,working_conditions
+
 #possible explanation : in some cases, it correspond to the value we want to predict (.y) and in other cases, it is used as metaparameter to predict something else (.x)
 #methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. For the labels, the modalities are also renamed instead of having the different codes
 
