@@ -135,7 +135,7 @@ learning_set_complete <- Reduce(
 learning_set_complete$former_department_retired <- NULL ##to remove the column with the department code and only keep the one with the name(which will be the new former_department_retired variable)
 names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "former_department_retired"
 
-#merge and change labels for job_department_retired
+# merge and change labels for job_department_retired
 job_department_retired_complete <- departments
 names(job_department_retired_complete)[names(job_department_retired_complete) == "department"] <- "job_department_retired"
 names(job_department_retired_complete)[names(job_department_retired_complete) == "region"] <- "job_region_retired"
@@ -202,11 +202,14 @@ code_job_category <- read.csv("project-3-files/code_job_category.csv")
 learning_set_complete$job_category <- factor(learning_set_complete$job_category,levels=code_job_category$Code,labels=code_job_category$Libellé)
 learning_set_complete$job_category_retired <- factor(learning_set_complete$job_category_retired,levels=code_job_category$Code,labels=code_job_category$Libellé)
 
-# m) changing labels and merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
+# m) changing labels and merge for job_description and 
+# job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
+
 code_job_description <- read.csv("project-3-files/code_job_description.csv")
 code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv")
 code_job_description_n1 <- read.csv("project-3-files/code_job_description_n1.csv")
 code_job_description_n2 <- read.csv("project-3-files/code_job_description_n2.csv")
+
 code_job_description_map$N1 <- factor(code_job_description_map$N1,levels=code_job_description_n1$Code,labels=code_job_description_n1$Libellé)
 code_job_description_map$N2 <- factor(code_job_description_map$N2,levels=code_job_description_n2$Code,labels=code_job_description_n2$Libellé)
 code_job_description_map$N3 <- factor(code_job_description_map$N3,levels=code_job_description$Code,labels=code_job_description$Libellé)
@@ -337,6 +340,7 @@ retired_students <- d %>%
   )
 
 print(retired_students)
+
 # Minimum age is 62, and informations in retired datasets. 
 # HERE : We will need subsample to see whether retired going back to school 
 # left as this is bad for predictions, or if we should include then in retired (or students)
