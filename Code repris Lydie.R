@@ -8,13 +8,12 @@
 
 #Setting the working directory
 setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files")
-# Packages used
 
+
+# Packages used
 library(tidyr)
 library(readr)
 library(dplyr)
-library(utf8)
-#install.packages("utf8", repos = "https://cloud.r-project.org")
 
 ###################################################################################################
 ## PART 1 : setting the working environment and merging the learning data into a single database ##
@@ -64,7 +63,7 @@ learning_set_merged <- Reduce(
 
 write.csv(learning_set_merged, "learning_set_merged.csv", row.names = FALSE)
 
-## Step 2 : Learning set complemented with additional socio-economic information : 
+# Checking we don't have doubles 
 
 names(learning_set_merged)
 
@@ -76,100 +75,6 @@ similar_cols <- tibble(column = colnames(learning_set_merged)) %>%
   arrange(base_name)
 
 print(similar_cols, n = Inf)
-
-# List of variables present in two columns (but the only difference is .x or .y in the end)
-
-# job_department, contract_type, working_hour
-# job_description,employer_type,job_category
-# employee_count, economic_sector,working_conditions
-
-#possible explanation : in some cases, it correspond to the value we want to predict (.y) and in other cases, it is used as metaparameter to predict something else (.x)
-#methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. For the labels, the modalities are also renamed instead of having the different codes
-
-#a)merge done with insee_code (city_adm.csv, city_loc.csv, city_pop.csv)
-city_adm <- read.csv("city_adm.csv")
-city_loc <- read.csv("city_loc.csv")
-city_pop <- read.csv("city_pop.csv")
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "insee_code", all = TRUE),
-  list(
-    learning_set_merged,city_pop, city_loc, city_adm
-  )
-)
-
-#b)changing labels for activity_type using code_activity_type.csv
-code_activity_type <- read.csv("code_activity_type.csv")
-learning_set_complete$activity_type <- factor(learning_set_complete$activity_type,levels=code_activity_type$Code,labels=code_activity_type$Libellé)
-
-#c)merge done with club(code_club.csv)
-code_club <- read.csv("code_club.csv")
-names(code_club)[names(code_club)=="Code"] <- "club"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "club", all = TRUE),
-  list(
-    learning_set_complete,code_club
-  )
-)
-
-#d)changing labels for contract_type.x and contract_type.y using code_contract_type.csv
-code_contract_type <- read.csv("code_contract_type.csv")
-learning_set_complete$contract_type.x <- factor(learning_set_complete$contract_type.x,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
-learning_set_complete$contract_type.y <- factor(learning_set_complete$contract_type.y,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
-
-#e)changing labels for economic_sector.x and economic_sector.y using code_economic_sector.csv
-code_economic_sector <- read.csv("code_economic_sector.csv")
-learning_set_complete$economic_sector.x <- factor(learning_set_complete$economic_sector.x,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
-learning_set_complete$economic_sector.y <- factor(learning_set_complete$economic_sector.y,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
-
-#f)changing labels for employee_count.x and employee_count.y using code_employee_count.csv
-code_employee_count <- read.csv("code_employee_count.csv")
-learning_set_complete$employee_count.x <- factor(learning_set_complete$employee_count.x,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
-learning_set_complete$employee_count.y <- factor(learning_set_complete$employee_count.y,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
-
-#g)changing labels for employer_type.x and employer_type.y using code_employer_type.csv
-code_employer_type <- read.csv("code_employer_type.csv")
-learning_set_complete$employer_type.x <- factor(learning_set_complete$employer_type.x,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
-learning_set_complete$employer_type.y <- factor(learning_set_complete$employer_type.y,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
-
-#h)merge done with employment_type (code_employment_type.csv)
-#i)merge done with highest_diploma (code_highest_diploma.csv)
-#j)merge done with household_type(code_household_type.csv)
-#k)merge done with job_category.x(code_job_category.csv)
-#l)merge done with job_description (code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv, code_job_description_n2.csv)
-#m)merge done with occupation_42 (code_occupation_42.csv)
-#n)merge done with working_condition(code_working_conditions.csv)
-#o)merge done with job_department and former_department (departments.csv, regions.csv)
-
-learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ] #to remove the lines were there is no individual
-
-## Data cleaning checks
-
-# Quality of the merge
-colnames(learning_set_merged)
-# conflicting columns : cleaning additional columns
-df <- learning_set_merged
-vars <- sub("\\.x$", "", grep("\\.x$", names(df), value = TRUE))
-
-for (v in vars) {
-  x <- df[[paste0(v, ".x")]]
-  y <- df[[paste0(v, ".y")]]
-  if (is.factor(x)) x <- as.character(x)
-  if (is.factor(y)) y <- as.character(y)
-  
-  conflicts <- sum(!is.na(x) & !is.na(y) & x != y)
-  
-  if (conflicts == 0) {
-    x[is.na(x)] <- y[is.na(x)]
-    df[[v]] <- x
-    df[[paste0(v, ".x")]] <- NULL
-    df[[paste0(v, ".y")]] <- NULL
-  } else {
-    message(v, ": ", conflicts, " conflicting rows, left unchanged")
-  }
-}
-
-learning_set_merged <- df
-names(learning_set_merged)
 
 ## Missing data and odd descriptive statistics
 
@@ -198,6 +103,8 @@ na_summary <- learning_set_merged %>%
 print(na_summary, n = Inf)
 write.csv(na_summary, "na_summary.csv")
 
+# We have many missing variables from additional datasets.
+
 ####################################################
 ## PART 2 : handling missing data & sanity checks ##
 ####################################################
@@ -208,7 +115,7 @@ write.csv(na_summary, "na_summary.csv")
 learning_set_merged$insee_code
 # INSEE codes have the right format
 
-# Claude suggestions (to complement and check)
+# Coherence among individual characteristics
 d <- learning_set_merged %>%
   mutate(
     retired      = !is.na(retirement_age),
@@ -234,34 +141,158 @@ flags <- d %>%
 
 colSums(flags[-1])
 
-# 5. Distributions by contract type
-d %>%
-  group_by(contract_type) %>%
-  summarise(
-    n            = n(),
-    median_hours = median(working_hours, na.rm = TRUE),
-    min_salary   = if (all(is.na(salary))) NA else min(salary, na.rm = TRUE),
-    med_salary   = median(salary, na.rm = TRUE),
-    max_salary   = if (all(is.na(salary))) NA else max(salary, na.rm = TRUE)
+# We have 27 retired students ! (working on it below)
+# Merging d and flags
+
+flags %>% count(person_id) %>% filter(n > 1)
+
+d <- d %>%
+  left_join(flags, by = "person_id")
+
+# Checking what is happening with retired students in d
+retired_students <- d %>%
+  filter(student_retired == TRUE) %>%
+  summarize(
+    n = n(),
+    mean_age = mean(age, na.rm = TRUE),
+    sd_age = sd(age, na.rm = TRUE),
+    median_age = median(age, na.rm = TRUE),
+    min_age = min(age, na.rm = TRUE),
+    max_age = max(age, na.rm = TRUE),
+    n_missing_age = sum(is.na(age))
   )
 
-# fin des suggestions Claude, à compléter par corrections dans le dataset
+print(retired_students)
+# Minimum age is 62, and informations in retired datasets. 
+# HERE : We will need subsample to see whether retired going back to school 
+# left as is is bad for predictions, or if we should include then in retired (or students)
+# only.
 
-# Contract lenght (guessing P = permanent job)
 
-c <- learning_set_merged %>%
-  transmute(
-    person_id,
-    CDD_check = (working_conditions == "C"),
-    CDI_check = (working_conditions == "P")
+## Contract lenght (guessing P = permanent job) (TOUJOURS EN COURS)
+
+
+# Inspect target distribution and contract / working-condition cross-tabs
+learning_set_merged %>%
+  count(target, sort = TRUE)
+
+learning_set_merged %>%
+  count(contract_type, working_conditions, sort = TRUE)
+
+learning_set_merged %>%
+  count(contract_type_retired, working_conditions_retired, sort = TRUE)
+
+learning_set_merged %>%
+  count(activity_type, employment_type, contract_type, working_conditions, sort = TRUE)
+
+# Flag rows with contract / working-condition incoherences
+
+contract_issues <- learning_set_merged %>%
+  mutate(
+    wc_clean  = toupper(trimws(as.character(working_conditions))),
+    ct_clean  = toupper(trimws(as.character(contract_type))),
+    wcr_clean = toupper(trimws(as.character(working_conditions_retired))),
+    ctr_clean = toupper(trimws(as.character(contract_type_retired))),
+    issue_unexpected_wc = !is.na(wc_clean) & wc_clean != "" & !wc_clean %in% c("C", "P"),
+    issue_unexpected_ct = !is.na(ct_clean) & ct_clean != "" & !ct_clean %in% c("C", "P", "CDD", "CDI"),
+    issue_all_missing   = (is.na(wc_clean) | wc_clean == "") &
+      (is.na(ct_clean) | ct_clean == "") &
+      (is.na(wcr_clean) | wcr_clean == "") &
+      (is.na(ctr_clean) | ctr_clean == ""),
+    issue_active_retired_conflict = ((!is.na(wc_clean) & wc_clean != "") | (!is.na(ct_clean) & ct_clean != "")) &
+      ((!is.na(wcr_clean) & wcr_clean != "") | (!is.na(ctr_clean) & ctr_clean != ""))
   ) %>%
   filter(
-    CDD_check == FALSE | CDI_check == FALSE
+    issue_unexpected_wc |
+      issue_unexpected_ct |
+      issue_all_missing |
+      issue_active_retired_conflict
+  ) %>%
+  select(
+    person_id, activity_type, employment_type, target,
+    contract_type, working_conditions,
+    contract_type_retired, working_conditions_retired,
+    starts_with("issue_")
   )
 
-print(c)
-## en cours => les mignes du pritn à corriger en fonction
+print(contract_issues)
 
+# Reconcile and standardize contract length
+learning_set_merged_clean <- learning_set_merged %>%
+  mutate(
+    wc_norm  = na_if(toupper(trimws(as.character(working_conditions))), ""),
+    ct_norm  = na_if(toupper(trimws(as.character(contract_type))), ""),
+    wcr_norm = na_if(toupper(trimws(as.character(working_conditions_retired))), ""),
+    ctr_norm = na_if(toupper(trimws(as.character(contract_type_retired))), ""),
+    
+    active_contract_raw  = coalesce(ct_norm, wc_norm),
+    retired_contract_raw = coalesce(ctr_norm, wcr_norm),
+    
+    contract_length_clean = case_when(
+      active_contract_raw %in% c("P", "CDI") ~ "CDI",
+      active_contract_raw %in% c("C", "CDD") ~ "CDD",
+      is.na(active_contract_raw) & retired_contract_raw %in% c("P", "CDI") ~ "CDI_retired",
+      is.na(active_contract_raw) & retired_contract_raw %in% c("C", "CDD") ~ "CDD_retired",
+      is.na(active_contract_raw) & is.na(retired_contract_raw) ~ "Missing",
+      TRUE ~ "Other_incoherent"
+    ),
+    
+    contract_conflict_flag = case_when(
+      !is.na(wc_norm) & !is.na(ct_norm) & wc_norm != ct_norm ~ "active_mismatch",
+      (!is.na(wc_norm) | !is.na(ct_norm)) &
+        (!is.na(wcr_norm) | !is.na(ctr_norm)) ~ "active_and_retired_both_present",
+      TRUE ~ "ok"
+    )
+  ) %>%
+  select(-wc_norm, -ct_norm, -wcr_norm, -ctr_norm, -active_contract_raw, -retired_contract_raw)
+
+# Check character target distribution across cleaned contract categories
+learning_set_merged_clean %>%
+  count(contract_length_clean, contract_conflict_flag, target, name = "n")
+
+target_props <- learning_set_merged_clean %>%
+  filter(!is.na(target)) %>%
+  count(contract_length_clean, target, name = "n") %>%
+  group_by(contract_length_clean) %>%
+  mutate(prop = n / sum(n)) %>%
+  ungroup()
+
+print(target_props)
+
+# Chi-square test on non-missing cleaned categories (if target has >= 2 levels)
+tab <- learning_set_merged_clean %>%
+  filter(
+    contract_length_clean %in% c("CDI", "CDD", "CDI_retired", "CDD_retired"),
+    !is.na(target)
+  ) %>%
+  with(table(contract_length_clean, target))
+
+print(tab)
+if (nrow(tab) > 1 && ncol(tab) > 1) {
+  print(chisq.test(tab))
+}
+
+# Retired students summary (all columns, not collapsed by empty summarize())
+retired_students <- learning_set_merged_clean %>%
+  filter(activity_type == "retired" & is_student == TRUE) # adjust if your dataset already has student_retired
+
+summary(retired_students)
+glimpse(retired_students)
+
+# Check whether all *_retired columns being NA relates to target
+retired_cols <- grep("_retired$", names(learning_set_merged_clean), value = TRUE)
+
+retired_na_check <- learning_set_merged_clean %>%
+  mutate(all_retired_na = if_all(all_of(retired_cols), is.na))
+
+retired_na_check %>%
+  count(all_retired_na, target, name = "n")
+
+tab_retired_na <- with(retired_na_check, table(all_retired_na, target, useNA = "ifany"))
+print(tab_retired_na)
+if (nrow(tab_retired_na) > 1 && ncol(tab_retired_na) > 1) {
+  print(chisq.test(table(retired_na_check$all_retired_na, retired_na_check$target)))
+}
 
 
 ## Missing data. EN COURS : filtrer les missing values qui sont normales pour ne corriger que les anomalies
