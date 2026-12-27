@@ -14,6 +14,8 @@ setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files
 library(tidyr)
 library(readr)
 library(dplyr)
+install.packages("tinytex")
+tinytex::install_tinytex()
 
 ###############################################################################################################################
 ## PART 1 : setting the working environment and merging the learning data and additional information into a single database ##
@@ -264,8 +266,6 @@ names(learning_set_complete)
 
 ##Removal of the lines were there is no individual_id (which were added after the merges)
 learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
-
-
 ## Step 3 Missing data and odd descriptive statistics
 ## Missing data and odd descriptive statistics
 
