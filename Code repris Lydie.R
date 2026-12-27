@@ -2,6 +2,7 @@
 ## Machine learning - Group 3
 ## Lydie LAZURE & Orélia SINE
 ## In this file :
+## PART I : setting the working environment and merging the learning data and labels descriptions into a single database
 ## PART I : setting the working environment and merging the learning data into a single database
 ## PART 2 : handling missing data & sanity checks
 ######################################################################################################
@@ -9,12 +10,33 @@
 #Setting the working directory
 setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files")
 
-
 # Packages used
 library(tidyr)
 library(readr)
 library(dplyr)
 
+###############################################################################################################################
+## PART 1 : setting the working environment and merging the learning data and additional information into a single database ##
+###############################################################################################################################
+
+## Step 1 : Merging the Learning set into a single dataset
+
+learn_dataset <- read.csv("learn_dataset.csv")
+colnames(learn_dataset)
+
+learn_dataset_club <- read.csv("learn_dataset_club.csv")
+colnames(learn_dataset_club)
+
+learn_dataset_employment_type <- read.csv("learn_dataset_employment_type.csv")
+colnames(learn_dataset_employment_type)
+
+learn_dataset_job <- read.csv("learn_dataset_job.csv")
+colnames(learn_dataset_job)
+
+learn_dataset_retired_former <- read.csv("learn_dataset_retired_former.csv")
+colnames(learn_dataset_retired_former)
+
+learn_dataset_retired_jobs <- read.csv("learn_dataset_retired_jobs.csv")
 ###################################################################################################
 ## PART 1 : setting the working environment and merging the learning data into a single database ##
 ###################################################################################################
@@ -43,11 +65,10 @@ colnames(learn_dataset_retired_jobs)
 learn_dataset_retired_jobs <- learn_dataset_retired_jobs %>%
   rename_with(~ paste0(.x, "_retired"), .cols = -person_id)
 colnames(learn_dataset_retired_jobs)
-
+learn_dataset_retired_pension <- read.csv("learn_dataset_retired_pension.csv")
+colnames(learn_dataset_retired_pension)
 learn_dataset_retired_pension <- read.csv("project-3-files/learn_dataset_retired_pension.csv")
 colnames(learn_dataset_retired_pension)
-
-
 learning_set_merged <- Reduce(
   function(x, y) merge(x, y, by = "person_id", all = TRUE),
   list(
@@ -76,6 +97,176 @@ similar_cols <- tibble(column = colnames(learning_set_merged)) %>%
 
 print(similar_cols, n = Inf)
 
+## Step 2 : Learning set complemented with additional socio-economic information : 
+names(learning_set_merged)
+#list of variables present in two columns (but the only difference is that one refer to the non-retired and the other refer to the retired)
+#job_department, contract_type, working_hours,job_description,employer_type,job_category,employee_count, economic_sector,working_conditions
+#methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. For the labels, the modalities are also renamed instead of having the different codes
+
+#a)merge done with insee_code (city_adm.csv, city_loc.csv, city_pop.csv)
+# INSEE code sanity check
+learning_set_merged$insee_code
+# INSEE codes have the right format
+
+city_adm <- read.csv("city_adm.csv")
+city_loc <- read.csv("city_loc.csv")
+city_pop <- read.csv("city_pop.csv")
+names(city_adm)[names(city_adm) == "department"] <- "department_adm"
+names(city_adm)[names(city_adm) == "Nom.de.la.commune"] <- "city_name_adm"
+names(city_adm)[names(city_adm) == "city_type"] <- "city_type_adm"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "insee_code", all = TRUE),
+  list(
+    learning_set_merged,city_pop, city_loc, city_adm
+  )
+)
+#b)changing labels for departments and regions for job_department, job_department_retired and former_department_retired using departments.csv and regions.csv
+departments <- read.csv("departments.csv")
+regions <- read.csv("regions.csv")
+names(regions)[names(regions) == "Nom.de.la.région"] <- "Libellé_region"
+names(departments)[names(departments) == "Nom.du.département"] <- "Libellé_department"
+departments$region <- factor(departments$region,levels=regions$region,labels=regions$Libellé_region)
+
+#merge and change labels for job_department
+job_department_complete <- departments
+names(job_department_complete)[names(job_department_complete) == "department"] <- "job_department"
+names(job_department_complete)[names(job_department_complete) == "region"] <- "job_region"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "job_department", all = TRUE),
+  list(
+    learning_set_complete,job_department_complete
+  )
+)
+learning_set_complete$job_department <- NULL ##to remove the column with the department code and only keep the one with the name(which will be the new job_department variable)
+names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "job_department"
+
+#merge and change labels for former_department_retired
+former_department_retired_complete <- departments
+names(former_department_retired_complete)[names(former_department_retired_complete) == "department"] <- "former_department_retired"
+names(former_department_retired_complete)[names(former_department_retired_complete) == "region"] <- "former_region_retired"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "former_department_retired", all = TRUE),
+  list(
+    learning_set_complete,former_department_retired_complete
+  )
+)
+learning_set_complete$former_department_retired <- NULL ##to remove the column with the department code and only keep the one with the name(which will be the new former_department_retired variable)
+names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "former_department_retired"
+
+#merge and change labels for job_department_retired
+job_department_retired_complete <- departments
+names(job_department_retired_complete)[names(job_department_retired_complete) == "department"] <- "job_department_retired"
+names(job_department_retired_complete)[names(job_department_retired_complete) == "region"] <- "job_region_retired"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "job_department_retired", all = TRUE),
+  list(
+    learning_set_complete,job_department_retired_complete
+  )
+)
+learning_set_complete$job_department_retired <- NULL ##to remove the column with the department code and only keep the one with the name(which will be the new job_department_retired variable)
+names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "job_department_retired"
+
+#c)changing labels for activity_type using code_activity_type.csv
+code_activity_type <- read.csv("code_activity_type.csv")
+learning_set_complete$activity_type <- factor(learning_set_complete$activity_type,levels=code_activity_type$Code,labels=code_activity_type$Libellé)
+
+#d)merge done with club(code_club.csv)
+code_club <- read.csv("code_club.csv")
+names(code_club)[names(code_club)=="Code"] <- "club"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "club", all = TRUE),
+  list(
+    learning_set_complete,code_club
+  )
+)
+names(learning_set_complete)[names(learning_set_complete)=="Nom.fédération"] <- "federation_name"
+names(learning_set_complete)[names(learning_set_complete)=="Catégorie"] <- "category"
+names(learning_set_complete)[names(learning_set_complete)=="Nom.catégorie"] <- "category_name"
+
+#e)changing labels for contract_type and contract_type_retired using code_contract_type.csv
+code_contract_type <- read.csv("code_contract_type.csv")
+learning_set_complete$contract_type <- factor(learning_set_complete$contract_type,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
+learning_set_complete$contract_type_retired <- factor(learning_set_complete$contract_type_retired,levels=code_contract_type$Code,labels=code_contract_type$Libellé)
+
+#f)changing labels for economic_sector and economic_sector_retired using code_economic_sector.csv
+code_economic_sector <- read.csv("code_economic_sector.csv")
+learning_set_complete$economic_sector <- factor(learning_set_complete$economic_sector,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
+learning_set_complete$economic_sector_retired <- factor(learning_set_complete$economic_sector_retired,levels=code_economic_sector$Code,labels=code_economic_sector$Libellé)
+
+#g)changing labels for employee_count and employee_count_retired using code_employee_count.csv
+code_employee_count <- read.csv("code_employee_count.csv")
+learning_set_complete$employee_count <- factor(learning_set_complete$employee_count,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
+learning_set_complete$employee_count_retired <- factor(learning_set_complete$employee_count_retired,levels=code_employee_count$Code,labels=code_employee_count$Libellé)
+
+#h)changing labels for employer_type and employer_type_retired using code_employer_type.csv
+code_employer_type <- read.csv("code_employer_type.csv")
+learning_set_complete$employer_type <- factor(learning_set_complete$employer_type,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
+learning_set_complete$employer_type_retired <- factor(learning_set_complete$employer_type_retired,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
+
+#i)changing labels for employment_type using code_employment_type.csv
+code_employment_type <- read.csv("code_employment_type.csv")
+learning_set_complete$employment_type <- factor(learning_set_complete$employment_type,levels=code_employment_type$Code,labels=code_employment_type$Libellé)
+
+#j)changing labels for highest_diploma using code_highest_diploma.csv
+code_highest_diploma <- read.csv("code_highest_diploma.csv")
+learning_set_complete$highest_diploma <- factor(learning_set_complete$highest_diploma,levels=code_highest_diploma$Code,labels=code_highest_diploma$Libellé)
+
+#k)changing labels for household_type using code_household_type.csv
+code_household_type <- read.csv("code_household_type.csv")
+learning_set_complete$household_type <- factor(learning_set_complete$household_type,levels=code_household_type$Code,labels=code_household_type$Libellé)
+
+#l)changing labels for job_category and job_category_retired using code_job_category.csv
+code_job_category <- read.csv("code_job_category.csv")
+learning_set_complete$job_category <- factor(learning_set_complete$job_category,levels=code_job_category$Code,labels=code_job_category$Libellé)
+learning_set_complete$job_category_retired <- factor(learning_set_complete$job_category_retired,levels=code_job_category$Code,labels=code_job_category$Libellé)
+
+#m)changing labels and merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
+code_job_description <- read.csv("code_job_description.csv")
+code_job_description_map <- read.csv("code_job_description_map.csv")
+code_job_description_n1 <- read.csv("code_job_description_n1.csv")
+code_job_description_n2 <- read.csv("code_job_description_n2.csv")
+code_job_description_map$N1 <- factor(code_job_description_map$N1,levels=code_job_description_n1$Code,labels=code_job_description_n1$Libellé)
+code_job_description_map$N2 <- factor(code_job_description_map$N2,levels=code_job_description_n2$Code,labels=code_job_description_n2$Libellé)
+code_job_description_map$N3 <- factor(code_job_description_map$N3,levels=code_job_description$Code,labels=code_job_description$Libellé)
+learning_set_complete$job_description <- factor(learning_set_complete$job_description,levels=code_job_description$Code,labels=code_job_description$Libellé)
+learning_set_complete$job_description_retired <- factor(learning_set_complete$job_description_retired,levels=code_job_description$Code,labels=code_job_description$Libellé)
+
+#merge the additional information for job_description_retired
+code_job_description_retired_map <-code_job_description_map
+names(code_job_description_retired_map) <- c("job_description_retired", "N2_retired", "N1_retired")
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "job_description_retired", all = TRUE),
+  list(
+    learning_set_complete,code_job_description_retired_map
+  )
+)
+
+# merge the additional information for job_description
+names(code_job_description_map) <- c("job_description", "N2", "N1")
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "job_description", all = TRUE),
+  list(
+    learning_set_complete,code_job_description_map
+  )
+)
+
+#n)changing labels for occupation_42 and former_occupation_42 using code_occupation_42.csv
+code_occupation_42 <- read.csv("code_occupation_42.csv")
+learning_set_complete$occupation_42 <- factor(learning_set_complete$occupation_42,levels=code_occupation_42$Code,labels=code_occupation_42$Libellé)
+learning_set_complete$former_occupation_42 <- factor(learning_set_complete$former_occupation_42,levels=code_occupation_42$Code,labels=code_occupation_42$Libellé)
+
+#o)changing labels for working_conditions and working_conditions_retired using code_working_conditions.csv
+code_working_conditions <- read.csv("code_working_conditions.csv")
+learning_set_complete$working_conditions <- factor(learning_set_complete$working_conditions,levels=code_working_conditions$Code,labels=code_working_conditions$Libellé)
+learning_set_complete$working_conditions_retired <- factor(learning_set_complete$working_conditions_retired,levels=code_working_conditions$Code,labels=code_working_conditions$Libellé)
+
+names(learning_set_complete)
+
+##Removal of the lines were there is no individual_id (which were added after the merges)
+learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
+
+
+## Step 3 Missing data and odd descriptive statistics
 ## Missing data and odd descriptive statistics
 
 learning_set_merged %>%
@@ -101,6 +292,17 @@ na_summary <- learning_set_merged %>%
   arrange(desc(n_na))
 
 print(na_summary, n = Inf)
+write.csv(na_summary, "na_summary_learning_set_merged.csv")
+
+# We have many missing variables from additional datasets.
+
+
+
+#######################################################################################
+## PART 3 : handling missing data & sanity checks for the learning dataset (complete)##
+#######################################################################################
+
+## Sanity checks
 write.csv(na_summary, "na_summary.csv")
 
 # We have many missing variables from additional datasets.
@@ -108,12 +310,6 @@ write.csv(na_summary, "na_summary.csv")
 ####################################################
 ## PART 2 : handling missing data & sanity checks ##
 ####################################################
-
-## Sanity checks
-
-# INSEE code
-learning_set_merged$insee_code
-# INSEE codes have the right format
 
 # Coherence among individual characteristics
 d <- learning_set_merged %>%
@@ -165,13 +361,24 @@ retired_students <- d %>%
 print(retired_students)
 # Minimum age is 62, and informations in retired datasets. 
 # HERE : We will need subsample to see whether retired going back to school 
+# left as this is bad for predictions, or if we should include then in retired (or students)
+# only.
+
+
+#verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? [to be finished]
+job_department <- as.character(learning_set_complete$job_department)
+department <- as.character(learning_set_complete$department)
+
+identical_d <- (job_department == department) %in% TRUE | (is.na(job_department) & is.na(department))
+
+all(identical_d)     # TRUE if all the values are the same for all the lines
+sum(!identical_d)    # number of differences
+learning_set_complete[!identical_d, c("job_department", "department")]   # if the lines are not the same## Contract length (guessing P = permanent job) (TOUJOURS EN COURS)
 # left as is is bad for predictions, or if we should include then in retired (or students)
 # only.
 
 
 ## Contract lenght (guessing P = permanent job) (TOUJOURS EN COURS)
-
-
 # Inspect target distribution and contract / working-condition cross-tabs
 learning_set_merged %>%
   count(target, sort = TRUE)
