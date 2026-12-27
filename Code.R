@@ -23,31 +23,12 @@ library(utf8)
 ## Step 1 : Learning set into a single dataset
 
 learn_dataset <- read.csv("project-3-files/learn_dataset.csv")
-colnames(learn_dataset)
-
 learn_dataset_club <- read.csv("project-3-files/learn_dataset_club.csv")
-colnames(learn_dataset_club)
-
 learn_dataset_employment_type <- read.csv("project-3-files/learn_dataset_employment_type.csv")
-colnames(learn_dataset_employment_type)
-
 learn_dataset_job <- read.csv("project-3-files/learn_dataset_job.csv")
-colnames(learn_dataset_job)
-
 learn_dataset_retired_former <- read.csv("project-3-files/learn_dataset_retired_former.csv")
-colnames(learn_dataset_retired_former)
-
 learn_dataset_retired_jobs <- read.csv("project-3-files/learn_dataset_retired_jobs.csv")
-colnames(learn_dataset_retired_jobs)
-
-# colnames are the same as those for currently working, adding _retired to not intervert
-learn_dataset_retired_jobs <- learn_dataset_retired_jobs %>%
-  rename_with(~ paste0(.x, "_retired"), .cols = -person_id)
-colnames(learn_dataset_retired_jobs)
-
 learn_dataset_retired_pension <- read.csv("project-3-files/learn_dataset_retired_pension.csv")
-colnames(learn_dataset_retired_pension)
-
 
 learning_set_merged <- Reduce(
   function(x, y) merge(x, y, by = "person_id", all = TRUE),
@@ -65,24 +46,9 @@ learning_set_merged <- Reduce(
 write.csv(learning_set_merged, "learning_set_merged.csv", row.names = FALSE)
 
 ## Step 2 : Learning set complemented with additional socio-economic information : 
-
 names(learning_set_merged)
-
-similar_cols <- tibble(column = colnames(learning_set_merged)) %>%
-  mutate(base_name = sub("(_retired|\\.x|\\.y)$", "", column)) %>%
-  group_by(base_name) %>%
-  filter(n() > 1) %>%
-  ungroup() %>%
-  arrange(base_name)
-
-print(similar_cols, n = Inf)
-
-# List of variables present in two columns (but the only difference is .x or .y in the end)
-
-# job_department, contract_type, working_hour
-# job_description,employer_type,job_category
-# employee_count, economic_sector,working_conditions
-
+#list of variables present in two columns (but the only difference is .x or .y in the end)
+#job_department, contract_type, working_hours,job_description,employer_type,job_category,employee_count, economic_sector,working_conditions
 #possible explanation : in some cases, it correspond to the value we want to predict (.y) and in other cases, it is used as metaparameter to predict something else (.x)
 #methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. For the labels, the modalities are also renamed instead of having the different codes
 
@@ -131,12 +97,56 @@ code_employer_type <- read.csv("code_employer_type.csv")
 learning_set_complete$employer_type.x <- factor(learning_set_complete$employer_type.x,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
 learning_set_complete$employer_type.y <- factor(learning_set_complete$employer_type.y,levels=code_employer_type$Code,labels=code_employer_type$Libellé)
 
-#h)merge done with employment_type (code_employment_type.csv)
-#i)merge done with highest_diploma (code_highest_diploma.csv)
-#j)merge done with household_type(code_household_type.csv)
-#k)merge done with job_category.x(code_job_category.csv)
-#l)merge done with job_description (code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv, code_job_description_n2.csv)
-#m)merge done with occupation_42 (code_occupation_42.csv)
+#h)changing labels for employment_type using code_employment_type.csv
+code_employment_type <- read.csv("code_employment_type.csv")
+learning_set_complete$employment_type <- factor(learning_set_complete$employment_type,levels=code_employment_type$Code,labels=code_employment_type$Libellé)
+
+#i)changing labels for highest_diploma using code_highest_diploma.csv
+code_highest_diploma <- read.csv("code_highest_diploma.csv")
+learning_set_complete$highest_diploma <- factor(learning_set_complete$highest_diploma,levels=code_highest_diploma$Code,labels=code_highest_diploma$Libellé)
+
+#j)changing labels for household_type using code_household_type.csv
+code_household_type <- read.csv("code_household_type.csv")
+learning_set_complete$household_type <- factor(learning_set_complete$household_type,levels=code_household_type$Code,labels=code_household_type$Libellé)
+
+#k)changing labels for job_category.x and job_category.y using code_job_category.csv
+code_job_category <- read.csv("code_job_category.csv")
+learning_set_complete$job_category.x <- factor(learning_set_complete$job_category.x,levels=code_job_category$Code,labels=code_job_category$Libellé)
+learning_set_complete$job_category.y <- factor(learning_set_complete$job_category.y,levels=code_job_category$Code,labels=code_job_category$Libellé)
+
+#l)changing labels and merge for job_description.x and job.description.y using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
+code_job_description <- read.csv("code_job_description.csv")
+code_job_description_map <- read.csv("code_job_description_map.csv")
+code_job_description_n1 <- read.csv("code_job_description_n1.csv")
+code_job_description_n2 <- read.csv("code_job_description_n2.csv")
+code_job_description_map$N1 <- factor(code_job_description_map$N1,levels=code_job_description_n1$Code,labels=code_job_description_n1$Libellé)
+code_job_description_map$N2 <- factor(code_job_description_map$N2,levels=code_job_description_n2$Code,labels=code_job_description_n2$Libellé)
+code_job_description_map$N3 <- factor(code_job_description_map$N3,levels=code_job_description$Code,labels=code_job_description$Libellé)
+learning_set_complete$job_description.x <- factor(learning_set_complete$job_description.x,levels=code_job_description$Code,labels=code_job_description$Libellé)
+learning_set_complete$job_description.y <- factor(learning_set_complete$job_description.y,levels=code_job_description$Code,labels=code_job_description$Libellé)
+
+# merge the additional information for job_description.x
+code_job_description.x_map <- code_job_description_map
+names(code_job_description.x_map) <- c("job_description.x", "N2.x", "N1.x")
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "job_description.x", all = TRUE),
+  list(
+    learning_set_complete,code_job_description.x_map
+  )
+)
+
+#merge the additional information for job_description.y
+code_job_description.y_map <-code_job_description_map
+names(code_job_description.y_map) <- c("job_description.y", "N2.y", "N1.y")
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "job_description.y", all = TRUE),
+  list(
+    learning_set_complete,code_job_description.y_map
+  )
+)
+
+#m)changing labels for occupation_42 and former_occupation_42 using code_occupation_42.csv
+
 #n)merge done with working_condition(code_working_conditions.csv)
 #o)merge done with job_department and former_department (departments.csv, regions.csv)
 
