@@ -160,9 +160,7 @@ names(learning_set_complete)[names(learning_set_complete)=="Nom.fédération"] <
 names(learning_set_complete)[names(learning_set_complete)=="Categorie"] <- "category"
 names(learning_set_complete)[names(learning_set_complete)=="Nom.catégorie"] <- "category_name"
 
-
 # d) merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
-
 code_job_description <- read.csv("project-3-files/code_job_description.csv")
 code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv")
 code_job_description_n1 <- read.csv("project-3-files/code_job_description_n1.csv")
@@ -193,6 +191,31 @@ names(learning_set_complete)
 learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
 ## Step 3 Missing data and odd descriptive statistics
 write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
+
+##Step 4 Creation of a glossary with all the corresponding variables
+##modification of the names for regions.csv and department.csv
+lines_region <- readLines("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/regions.csv")
+lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
+lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
+writeLines(lines_region,"C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/regions_copie.csv")
+
+lines_departments <- readLines("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/departments.csv")
+lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
+lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
+writeLines(lines_departments,"C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/departments_copie.csv")
+
+##creation of the glossary
+library(readr)
+library(dplyr)
+files <- list.files("glossary_sources", pattern = "\\.csv$", full.names = TRUE)
+glossary <- lapply(files, read_csv, col_types = cols(.default = "c")) |>
+  bind_rows() |>
+  select(Code, Libellé) |>
+  distinct() |>
+  arrange(Code)
+
+View(glossary)
+write_excel_csv(glossary, "glossary.csv")
 
 ####################################################
 ## PART 2 : handling missing data & sanity checks ##
