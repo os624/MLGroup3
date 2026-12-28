@@ -14,8 +14,6 @@ setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3")
 library(tidyr)
 library(readr)
 library(dplyr)
-install.packages("tinytex")
-tinytex::install_tinytex()
 library(stringr)
 ###################################################################################################
 ## PART 1 : setting the working environment and merging the learning data into a single database ##
@@ -105,47 +103,43 @@ learning_set_complete <- Reduce(
 
 departments <- read.csv("project-3-files/departments.csv")
 regions <- read.csv("project-3-files/regions.csv")
-names(regions)[names(regions) == "Nom.de.la.région"] <- "Libellé_region"
-names(departments)[names(departments) == "Nom.du.département"] <- "Libellé_department"
+names(regions)[names(regions) == "Nom.de.la.région"] <- "region_name"
+names(departments)[names(departments) == "Nom.du.département"] <- "department_name"
 
-# merge and change labels for job_department
+# merge using job_department
 job_department_complete <- departments
 names(job_department_complete)[names(job_department_complete) == "department"] <- "job_department"
 names(job_department_complete)[names(job_department_complete) == "region"] <- "job_region"
+names(job_department_complete)[names(job_department_complete) == "department_name"] <- "job_department_name"
 learning_set_complete <- Reduce(
   function(x, y) merge(x, y, by = "job_department", all = TRUE),
   list(
     learning_set_complete,job_department_complete
   )
 )
-learning_set_complete$job_department <- NULL ##to remove the column with the department code and only keep the one with the name(which will be the new job_department variable)
-names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "job_department"
-
 #merge for former_department_retired
 former_department_retired_complete <- departments
 names(former_department_retired_complete)[names(former_department_retired_complete) == "department"] <- "former_department_retired"
 names(former_department_retired_complete)[names(former_department_retired_complete) == "region"] <- "former_region_retired"
+names(former_department_retired_complete)[names(former_department_retired_complete) == "department_name"] <- "former_department_name_retired"
 learning_set_complete <- Reduce(
   function(x, y) merge(x, y, by = "former_department_retired", all = TRUE),
   list(
     learning_set_complete,former_department_retired_complete
   )
 )
-learning_set_complete$former_department_retired <- NULL ##to remove the column with the department code and only keep the one with the name(which will be the new former_department_retired variable)
-names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "former_department_retired"
 
 # merge for job_department_retired
 job_department_retired_complete <- departments
 names(job_department_retired_complete)[names(job_department_retired_complete) == "department"] <- "job_department_retired"
 names(job_department_retired_complete)[names(job_department_retired_complete) == "region"] <- "job_region_retired"
+names(job_department_retired_complete)[names(job_department_retired_complete) == "department_name"] <- "job_department_name_retired"
 learning_set_complete <- Reduce(
   function(x, y) merge(x, y, by = "job_department_retired", all = TRUE),
   list(
     learning_set_complete,job_department_retired_complete
   )
 )
-learning_set_complete$job_department_retired <- NULL ##to remove the column with the department code and only keep the one with the name(which will be the new job_department_retired variable)
-names(learning_set_complete)[names(learning_set_complete) == "Libellé_department"] <- "job_department_retired"
 
 # c) merge done with club(code_club.csv)
 code_club <- read.csv("project-3-files/code_club.csv")
@@ -161,10 +155,10 @@ names(learning_set_complete)[names(learning_set_complete)=="Categorie"] <- "cate
 names(learning_set_complete)[names(learning_set_complete)=="Nom.catégorie"] <- "category_name"
 
 # d) merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
-code_job_description <- read.csv("project-3-files/code_job_description.csv")
-code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv")
-code_job_description_n1 <- read.csv("project-3-files/code_job_description_n1.csv")
-code_job_description_n2 <- read.csv("project-3-files/code_job_description_n2.csv")
+code_job_description <- read.csv("project-3-files/glossary_sources/code_job_description.csv")
+code_job_description_map <- read.csv("project-3-files/glossary_sources/code_job_description_map.csv")
+code_job_description_n1 <- read.csv("project-3-files/glossary_sources/code_job_description_n1.csv")
+code_job_description_n2 <- read.csv("project-3-files/glossary_sources/code_job_description_n2.csv")
 
 # merge the additional information for job_description_retired
 code_job_description_retired_map <-code_job_description_map
@@ -309,26 +303,46 @@ print(retired_students)
 # left as this is bad for predictions, or if we should include then in retired (or students)
 # only.
 
-##################
-## Départements ##
-##################
+#############################
+## Departments and regions ##
+############################
 
 #verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? [to be finished]
 job_department <- as.character(learning_set_complete$job_department)
+former_department_retired <- as.character(learning_set_complete$former_department_retired)
+job_department_retired <- as.character(learning_set_complete$job_department_retired)
 department_adm <- as.character(learning_set_complete$department_adm)
 
+identical_department <- with(learning_set_complete,
+                  (job_department == department_adm| former_department_retired == department_adm | job_department_retired == department_adm) %in% TRUE |
+                    (is.na(job_department) & is.na(job_department_retired) & is.na(former_department_retired) & is.na(department_adm))
+)
+sum(identical_department)    # department_adm is identical to at least one of the 3 others department variables, or the 4 missing variables
+sum(!identical_department)   # the other cases
+table(identical_department)
+
 identical_d <- (job_department == department_adm) %in% TRUE | (is.na(job_department) & is.na(department_adm))
+####17669 cases where department_adm is different from one of the 3 types of departments and only 7355 where it is equal.Department_adm is related to the Insee code, i.e the code of the city of residence.
+##We can make the hypothesis that people work /have worked at least in the region in which they live and thus create a new column region_adm in the learning_set_complete to make the imputations
 
-all(identical_d)     # TRUE if all the values are the same for all the lines
-sum(!identical_d)    # number of differences
-learning_set_complete[!identical_d, c("job_department", "department_adm")]   # if the lines are not the same
-
+# merge with department_adm
+region_adm <- departments
+region_adm$department_name <- NULL
+names(region_adm)[names(region_adm) == "department"] <- "department_adm"
+names(region_adm)[names(region_adm) == "region"] <- "region_adm"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "department_adm", all = TRUE),
+  list(
+    learning_set_complete,region_adm
+  )
+)
+learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
 
 #########################################
 ## Contract length (TOUJOURS EN COURS) ##
 #########################################
 
-# Check person_id uniqueness & missingness across the full dataset
+# Check person_id uniqueness & missingness across the full dataset : everything okay
 person_id_overview <- learning_set_complete %>%
   summarise(
     total_rows          = n(),
@@ -353,6 +367,8 @@ issues_by_person <- contract_issues %>%
   arrange(desc(n_flagged_rows), person_id)
 
 print(as.data.frame(issues_by_person), row.names = FALSE)
+
+
 
 ## Missing data. EN COURS : filtrer les missing values qui sont normales pour ne corriger que les anomalies
 
