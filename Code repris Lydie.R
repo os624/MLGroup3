@@ -252,18 +252,21 @@ write.csv(na_summary, "na_summary_learning_set_complete.csv")
 
 # We have many missing variables from additional datasets.
 
-###############################################
-# Coherence among individual characteristics ##
-###############################################
+##################
+# Sanity checks ##
+##################
 
 self_emp_codes <- c("ce_2_1", "ce_2_2", "ce_2_3")
 salaried_codes <- c("ce_1_1", "ce_1_2", "ce_1_3", "ce_1_4", "ce_1_5", "ce_1_6")
+app_intern_et  <- c("ce_1_1", "ce_1_4")
 
 d <- learning_set_complete %>%
   mutate(
     et_code        = str_to_lower(str_squish(as.character(employment_type))),
     ret_et_code    = str_to_lower(str_squish(as.character(former_employment_type))),
     act_code       = str_to_lower(str_squish(as.character(activity_type))),
+    ct_code        = str_to_upper(str_squish(as.character(contract_type))),
+    occ_code       = str_to_lower(str_squish(as.character(occupation_42))),
     
     retired        = !is.na(retirement_age) | !is.na(retirement_pay) | (act_code == "ta_2_1"),
     has_contract   = !is.na(contract_type),
@@ -275,12 +278,16 @@ d <- learning_set_complete %>%
     
     is_self_emp      = et_code %in% self_emp_codes,
     is_salaried_et   = et_code %in% salaried_codes,
+    is_app_or_intern = (et_code %in% app_intern_et) | (ct_code == "APP"),
     is_former_self   = ret_et_code %in% self_emp_codes,
     is_active_act    = act_code == "ta_1_1",
     is_unemployed    = act_code == "ta_1_2",
     is_retired_act   = act_code == "ta_2_1",
     is_student_act   = act_code == "ta_2_2",
-    is_child_act     = act_code == "ta_2_3"
+    is_child_act     = act_code == "ta_2_3",
+    
+    not_app_or_intern = coalesce(!is_app_or_intern, TRUE),
+    not_csp_8_4       = coalesce(occ_code != "csp_8_4", TRUE)
   ) %>%
   add_count(person_id, name = "n_person_id")
 
@@ -302,7 +309,8 @@ flags <- d %>%
     # Age & demographics
     bad_age                 = !is.na(age) & (age < 0 | age > 115),
     age_child_act_mismatch  = (!is.na(age) & age < 14 & !is_child_act) | (!is.na(age) & age >= 14 & is_child_act),
-    student_too_old         = (is_student | is_student_act) & !is.na(age) & age > 35,
+    student_too_old         = (is_student_act | (is_student & is_student_act)) & !is.na(age) & age > 35,
+    student_flag_old_worker = is_student & is_active_act & !is.na(age) & age > 35 & not_app_or_intern,
     child_working_hours     = !is.na(age) & age < 14 & !is.na(working_hours) & working_hours > 0,
     
     # Active employment, contract & pay
@@ -311,7 +319,7 @@ flags <- d %>%
     salaried_no_contract    = is_salaried_et & !has_contract,
     salary_self_emp_ct      = is_self_emp & has_contract,
     hours_no_job            = !is.na(working_hours) & working_hours > 0 & !has_contract & !is_self_emp,
-    extreme_salary          = has_salary & (salary < 200 | salary > 500000), # check monthly vs annual
+    extreme_salary          = has_salary & not_app_or_intern & (salary < 200 | salary > 500000),
     emp_count_zero_or_neg   = !is.na(employee_count) & employee_count <= 0,
     job_desc_retired_active = !is.na(job_description_retired) & !retired,
     
@@ -319,20 +327,23 @@ flags <- d %>%
     retired_no_age          = !is.na(retirement_pay) & is.na(retirement_age),
     retired_bad_pay         = !is.na(retirement_pay) & retirement_pay <= 0,
     retired_bad_hours       = has_ret_hours & (working_hours_retired <= 0 | working_hours_retired > 3000),
-    retired_has_hours       = retired & has_ret_hours & working_hours_retired > 0,
+    retired_has_hours       = retired & has_ret_hours & working_hours_retired > 0 & !is_retired_act,
     retired_active_ct       = retired & has_contract,
     retired_has_et          = retired & !is.na(et_code),
     active_has_ret_ct       = !retired & (has_ret_ct | has_ret_wc),
     former_et_active_ct     = !retired & has_former_et & has_contract,
     former_et_self_ret_ct   = is_former_self & has_ret_ct,
-    retired_no_former_et    = retired & !has_former_et & !has_ret_ct,
+    retired_no_former_et = retired & !has_former_et & !has_ret_ct &
+      coalesce(!(occ_code %in% c("csp_8_5", "csp_8_6")), TRUE),
     retired_emp_cnt_bad     = !is.na(employee_count_retired) & employee_count_retired <= 0,
     
     # Activity vs status mismatches
     retired_flag_not_act    = (retired & !is_retired_act) | (is_retired_act & !retired),
     inactive_has_et         = (is_child_act | is_student_act) & !is.na(et_code),
     unemployed_has_et       = is_unemployed & !is.na(et_code),
-    student_with_salary     = (is_student | is_student_act) & has_salary & !is.na(working_hours) & working_hours > 2000 & code_occupation_42 != "csp_8_4" & contract_type != "APP",
+    student_with_salary     = (is_student | is_student_act) & has_salary &
+      !is.na(working_hours) & working_hours > 2000 &
+      not_csp_8_4 & not_app_or_intern,
     
     # Geography & coordinates
     bad_lat                 = !is.na(latitude)  & (latitude < -90  | latitude > 90),
@@ -394,42 +405,87 @@ student_salary_rows <- learning_set_complete %>%
 # 2 are in Apprentissage, which makes sense
 # the rest are not students. We fix the column is.student with FALSE.
 
-## We have 27 re
+#################################
+## We have 27 retired students ##
+#################################
 
-########################################################
-# We have 27 retired students ! (working on it below) ##
-########################################################
+student_retired_id <- flags %>%
+  filter(student_retired) %>%
+  pull(person_id) %>%
+  unique()
 
-# Merging d and flags
+student_retired_rows <- learning_set_complete %>%
+  filter(person_id %in% student_retired_id)
 
-flags %>% count(person_id) %>% filter(n > 1)
+student_retired_rows
 
-d <- d %>%
-  left_join(flags, by = "person_id")
+# Retired might go back to school. We treat it as noise and keep as is.
 
-# Checking what is happening with retired students in d
-retired_students <- d %>%
-  filter(student_retired == TRUE) %>%
-  summarize(
-    n = n(),
-    mean_age = mean(age, na.rm = TRUE),
-    sd_age = sd(age, na.rm = TRUE),
-    median_age = median(age, na.rm = TRUE),
-    min_age = min(age, na.rm = TRUE),
-    max_age = max(age, na.rm = TRUE),
-    n_missing_age = sum(is.na(age))
-  )
+##################################
+## We have 160 student_too_old	##
+##################################
 
-print(retired_students)
+student_too_old_id <- flags %>%
+  filter(student_too_old) %>%
+  pull(person_id) %>%
+  unique()
 
-# Minimum age is 62, and informations in retired datasets. 
-# HERE : We will need subsample to see whether retired going back to school 
-# left as this is bad for predictions, or if we should include then in retired (or students)
-# only.
+student_too_old_rows <- learning_set_complete %>%
+  filter(person_id %in% student_too_old_id)
+
+student_too_old_rows
+
+# Again, might go back to school. We treat it as noise and keep as is.
+
+#########################
+## salaried_no_contrat ##
+#########################
+
+salaried_no_contract_id <- flags %>%
+  filter(salaried_no_contract) %>%
+  pull(person_id) %>%
+  unique()
+
+salaried_no_contract_rows <- learning_set_complete %>%
+  filter(person_id %in% salaried_no_contract_id)
+
+salaried_no_contract_rows
+
+# The whole active work job block is missing for them, but we have all individual info. 
+# Dropping could add bias (missing block could be due to comom characteristics)
+# So we keep as is.
+
+
+#############################
+## student_flag_old_worker ##
+#############################
+
+student_flag_old_worker_id <- flags %>%
+  filter(student_flag_old_worker) %>%
+  pull(person_id) %>%
+  unique()
+
+student_flag_old_worker_rows <- learning_set_complete %>%
+  filter(person_id %in% student_flag_old_worker_id)
+
+student_flag_old_worker_rows
+
+# is.student should be false, we correct it, no need to drop.
+
+# Code de nettoyage :
+#act_code == "ta_1_1" &
+#!coalesce(is_app_intern, FALSE) &
+#  (
+#    (!is.na(working_hours) & working_hours > 2000) |
+#      (!is.na(age) & age > old_worker_age_cutoff)
+#  )
+
+
+
 
 #############################
 ## Departments and regions ##
-############################
+#############################
 
 #verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? [to be finished]
 job_department <- as.character(learning_set_complete$job_department)
