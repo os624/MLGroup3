@@ -2,9 +2,7 @@
 ## Machine learning - Group 3
 ## Lydie LAZURE & Orélia SINE
 ## In this file :
-## PART I : setting the working environment and merging the learning data and labels descriptions into a single database
-## PART I : setting the working environment and merging the learning data into a single database
-## PART 2 : handling missing data & sanity checks
+###backup code with changed labels
 ######################################################################################################
 
 #Setting the working directory
