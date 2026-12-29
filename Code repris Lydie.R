@@ -3,7 +3,6 @@
 ## Lydie LAZURE & Orélia SINE
 ## In this file :
 ## PART 1 : setting the working environment and merging the learning data and labels descriptions into a single database
-## PART I : setting the working environment and merging the learning data into a single database
 ## PART 2 : Sanity checks
 ## PART 3 : Handling missing data
 ######################################################################################################
