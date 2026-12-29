@@ -1,11 +1,16 @@
-######################################################################################################
+##################################################################################################################
 ## Machine learning - Group 3
 ## Lydie LAZURE & Orélia SINE
 ## In this file :
-## PART 1 : setting the working environment and merging the learning data and labels descriptions into a single database
+## PART 0 : Setting the working environment
+## PART 1: Merging the learning data into a single database and creation of a glossary with the labels
 ## PART 2 : Sanity checks
 ## PART 3 : Handling missing data
-######################################################################################################
+##################################################################################################################
+
+######################################################
+## PART 0 : setting the working environment ##
+######################################################
 
 #Setting the working directory
 #setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3")
@@ -23,11 +28,11 @@ library(rsample)
 library(recipes)
 library(knitr)
 
-###################################################################################################
-## PART 1 : setting the working environment and merging the learning data into a single database ##
-###################################################################################################
+##########################################################################################################
+## PART 1 : Merging the learning data into a single database and creation of a glossary with the labels ##
+##########################################################################################################
 
-## Step 1 : Learning set into a single dataset
+## 1.1 - MERGE OF THE LEARNING SET INTO A SINGLE DATASET
 
 learn_dataset <- read.csv("project-3-files/learn_dataset.csv")
 colnames(learn_dataset)
@@ -82,8 +87,7 @@ similar_cols <- tibble(column = colnames(learning_set_merged)) %>%
 
 print(similar_cols, n = Inf)
 
-## Learning set complemented with additional socio-economic information : 
-names(learning_set_merged)
+## 1.2 - LEARNING SET COMPLEMENTED WITH ADDITIONAL SOCIO-ECONOMIC INFORMATION
 #list of variables present in two columns (but the only difference is that one refer to the non-retired and the other refer to the retired)
 #job_department, contract_type, working_hours,job_description,employer_type,job_category,employee_count, economic_sector,working_conditions
 #methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. 
@@ -187,15 +191,14 @@ learning_set_complete <- Reduce(
   )
 )
 
-names(learning_set_complete)
-
+names(learning_set_complete) #To check that all the merges went well and that there are no mistakes in the names
 ## Removal of the lines were there is no individual_id (which were added after the merges)
 learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
-## Step 3 Missing data and odd descriptive statistics
+
+## 1.3 - MISSING DATA AND ODD DESCRIPTIVE STATISTICS 
 write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
 
-## 4 - GLOSSARY WITH CORRESPONDING VAIABLES 
-
+## 1.4 - GLOSSARY WITH CORRESPONDING VARIABLES 
 ## modification of the names for regions.csv and department.csv
 
 lines_region <- readLines("project-3-files/regions.csv")
@@ -224,6 +227,7 @@ write_excel_csv(glossary, "glossary.csv")
 ## PART 2 : Sanity checks ##
 ############################
 
+## 2.1 - IDENTIFICATION OF VARIABLES WITH MISSING DATA 
 learning_set_complete %>%
   mutate(across(where(is.character), as.factor)) %>%
   summary()
@@ -251,9 +255,7 @@ write.csv(na_summary, "na_summary_learning_set_complete.csv")
 
 # We have many missing variables from additional datasets.
 
-##################
-# Sanity checks ##
-##################
+## 2.2 - IDENTIFICATION OF INCOHERENT CASES
 
 self_emp_codes <- c("ce_2_1", "ce_2_2", "ce_2_3")
 salaried_codes <- c("ce_1_1", "ce_1_2", "ce_1_3", "ce_1_4", "ce_1_5", "ce_1_6")
@@ -362,8 +364,7 @@ flags <- d %>%
 flag_counts <- sort(colSums(flags[-1]), decreasing = TRUE)
 print(flag_counts)
 
-#### SUGGESTIONS DE FIXES A VALIDER PUIS APPLIQUER
-
+#### 2.3 - HANDLING OF INCOHERENT CASES
 #######################
 ## We have 1 bad age ##
 #######################
@@ -437,7 +438,7 @@ student_too_old_rows
 # Again, might go back to school. We treat it as noise and keep as is.
 
 #########################
-## salaried_no_contrat ##
+## salaried_no_contract ##
 #########################
 
 salaried_no_contract_id <- flags %>%
@@ -451,7 +452,7 @@ salaried_no_contract_rows <- learning_set_complete %>%
 salaried_no_contract_rows
 
 # The whole active work job block is missing for them, but we have all individual info. 
-# Dropping could add bias (missing block could be due to comom characteristics)
+# Dropping could add bias (missing block could be due to common characteristics)
 # So we keep as is.
 
 
@@ -479,14 +480,11 @@ student_flag_old_worker_rows
 #      (!is.na(age) & age > old_worker_age_cutoff)
 #  )
 
-
-
-
 #############################
 ## Departments and regions ##
 #############################
 
-#verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? [to be finished]
+#verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? 
 job_department <- as.character(learning_set_complete$job_department)
 former_department_retired <- as.character(learning_set_complete$former_department_retired)
 job_department_retired <- as.character(learning_set_complete$job_department_retired)
@@ -502,7 +500,7 @@ table(identical_department)
 
 identical_d <- (job_department == department_adm) %in% TRUE | (is.na(job_department) & is.na(department_adm))
 ####17669 cases where department_adm is different from one of the 3 types of departments and only 7355 where it is equal.Department_adm is related to the Insee code, i.e the code of the city of residence.
-##We can make the hypothesis that people work /have worked at least in the region in which they live and thus create a new column region_adm in the learning_set_complete to make the imputations
+##We can make the hypothesis that people work /have worked at least in the region in which they live and thus create a new column region_adm in the learning_set_complete to make the imputations (this will be useful afterwards, when using different data for the predictive models)
 
 # merge with department_adm
 region_adm <- departments
@@ -551,8 +549,7 @@ print(as.data.frame(issues_by_person), row.names = FALSE)
 ## PART 3 : MISSING DATA ##
 ###########################
 
-### A. DIAGNOSIS
-
+### 3.1 DIAGNOSIS
 # 1. Exact column groups from colnames(learning_set_complete)
 id_meta_cols <- c(
   "person_id", "insee_code", "club", "category", "federation_name", "category_name"
@@ -689,7 +686,7 @@ cat("Train remaining NAs:", sum(is.na(train_final)), "\n")
 cat("Test remaining NAs: ", sum(is.na(test_final)), "\n")
 
 
-### B. FIXES
+### 3.2. FIXES
 
 # 1. Clean blanks -> NA (preserving exact column names)
 df_clean <- learning_set_complete %>%
