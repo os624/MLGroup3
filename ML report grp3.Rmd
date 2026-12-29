@@ -6,24 +6,64 @@ date: "2026-12-27"
 output: pdf_document
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+## Introduction
+
+## Data cleaning
+
+# Merging and renaming variables
+
+The files for the retired had the same variable names as the main file. We renamed consequantly each of them *_retired in order to perform a clean merge afterwards. 
+
+XX add what we did with regions / departments
+
+# Sanity checks
+
+We worked on a few sanity checks to perform among all our variables, and supplemented them with additional ideas from AI (Gemini and Claude). 
+
+```{r}
+flag_summary <- flags %>%
+  select(-person_id) %>%
+  summarise(across(everything(), ~ sum(.x, na.rm = TRUE))) %>%
+  pivot_longer(everything(), names_to = "flag", values_to = "count") %>%
+  filter(count > 0) %>%
+  arrange(desc(count)) %>%
+  mutate(pct = round(100 * count / nrow(flags), 2))
+
+kable(
+  flag_summary,
+  col.names = c("Flag", "Count", "% of Rows"),
+  caption = "Sanity check flags with positive counts"
+)
 ```
 
-## R Markdown
+We have 27 retired students. All seem to be retired people, we keep them as is, as they might have gone back to school. 
 
-This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+We have 6499 individuals both active and retired. => to check whether they perceive a retirement pension, then put them in right category.
 
-When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+We have non matching departments, which seems to be coming from divergent sources (department of job compared to birth department), so we don't change anything here either. 
+XXX contract kenght checks.
 
-```{r cars}
-summary(cars)
+!! some occupation codes don't match actual occupation. 
+
+Students with salary. Some make sense wince they have an apprentissage contract, others not at all. Hence we added an additional filter to our sanity checks (contract_type != "APP"). Those faulsly registered as students are corrected. 
+
+
+# Missing data
+
+We wrote a small code to diagnosis the amount of missing values for each variable and drop rows without a target variables - since, by definition, we won't be able to learn on it. We then precised this code to obtain the amount of missing data that is not structural. That is, some missing data is supposed to be missing (the retirement pension of a student for instance), which we exclude from actual missing data.\\
+
+We first group variables into categories : identification columns, target column, club columns, active categories, retired numerical, retired categorical, other numerical. This allows us to cleanly understand which missing values are abnormal. Second, we clean for possible missregistered NAs so that R reads all missing values as such. We then look at who is concerned by each block (retired, club, active) to not touch normal missing values. \\
+
+We tested several methods to assess which is best, ranging from summaries (mode, mean, median, median_flag, and group_median) and row-order interpolations (ffill, bfill, linear, spline) to model-based imputation (bagged_trees)—against a complete-case deletion baseline on the learning set. We then used the one-standard-error rule to pick the simplest method whose mean cross-validated score falls within one standard error of the top performer.
+
+```{r}
+## Voir le fichier : Choosing how to handle missing data.R
 ```
 
-## Including Plots
 
-You can also embed plots, for example:
+## Machine learning on the learning set
 
+<<<<<<< HEAD
 ```{r pressure, echo=FALSE}
 plot(pressure)
 ```
@@ -217,3 +257,5 @@ R recipes steps: Introduction to recipes, step_unknown() reference, step_novel()
 
 
 >>>>>>> 6a6540bafa6b300521ee3032eaace45cedbd47dc
+=======
+>>>>>>> 92b1ba14f75698107d9d82cfa71f499ec17d3130

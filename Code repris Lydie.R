@@ -414,6 +414,7 @@ bad_ids <- flags %>%
   pull(person_id)
 
 train_clean <- learning_set_complete %>%
+train_clean <- train_df %>%
   filter(!(person_id %in% bad_ids))
 
 ################################
@@ -501,6 +502,86 @@ student_flag_old_worker_id <- flags %>%
   pull(person_id) %>%
   unique()
 
+flags %>% filter(extreme_salary == TRUE)
+learning_set_complete %>% filter(person_id == "33010" | person_id == "51976")
+
+# Contrat d'apprentissage, doesn't look weird. Keeping them.
+
+######################################
+## We have 9 students with salaries ##
+######################################
+
+student_salary_ids <- flags %>%
+  filter(student_with_salary) %>%
+  pull(person_id) %>%
+  unique()
+
+student_salary_rows <- learning_set_complete %>%
+  filter(person_id %in% student_salary_ids)
+
+# 2 are in Apprentissage, which makes sense
+# the rest are not students. We fix the column is.student with FALSE.
+
+#################################
+## We have 27 retired students ##
+#################################
+
+student_retired_id <- flags %>%
+  filter(student_retired) %>%
+  pull(person_id) %>%
+  unique()
+
+student_retired_rows <- learning_set_complete %>%
+  filter(person_id %in% student_retired_id)
+
+student_retired_rows
+
+# Retired might go back to school. We treat it as noise and keep as is.
+
+##################################
+## We have 160 student_too_old	##
+##################################
+
+student_too_old_id <- flags %>%
+  filter(student_too_old) %>%
+  pull(person_id) %>%
+  unique()
+
+student_too_old_rows <- learning_set_complete %>%
+  filter(person_id %in% student_too_old_id)
+
+student_too_old_rows
+
+# Again, might go back to school. We treat it as noise and keep as is.
+
+#########################
+## salaried_no_contract ##
+#########################
+
+salaried_no_contract_id <- flags %>%
+  filter(salaried_no_contract) %>%
+  pull(person_id) %>%
+  unique()
+
+salaried_no_contract_rows <- learning_set_complete %>%
+  filter(person_id %in% salaried_no_contract_id)
+
+salaried_no_contract_rows
+
+# The whole active work job block is missing for them, but we have all individual info. 
+# Dropping could add bias (missing block could be due to common characteristics)
+# So we keep as is.
+
+
+#############################
+## student_flag_old_worker ##
+#############################
+
+student_flag_old_worker_id <- flags %>%
+  filter(student_flag_old_worker) %>%
+  pull(person_id) %>%
+  unique()
+
 student_flag_old_worker_rows <- learning_set_complete %>%
   filter(person_id %in% student_flag_old_worker_id)
 
@@ -515,7 +596,6 @@ student_flag_old_worker_rows
 #    (!is.na(working_hours) & working_hours > 2000) |
 #      (!is.na(age) & age > old_worker_age_cutoff)
 #  )
-
 
 
 #########################################
