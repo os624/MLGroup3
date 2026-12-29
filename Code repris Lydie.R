@@ -2,13 +2,14 @@
 ## Machine learning - Group 3
 ## Lydie LAZURE & Orélia SINE
 ## In this file :
-## PART I : setting the working environment and merging the learning data and labels descriptions into a single database
+## PART 1 : setting the working environment and merging the learning data and labels descriptions into a single database
 ## PART I : setting the working environment and merging the learning data into a single database
-## PART 2 : handling missing data & sanity checks
+## PART 2 : Sanity checks
+## PART 3 : Handling missing data
 ######################################################################################################
 
 #Setting the working directory
-setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3")
+#setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3")
 
 # Packages used
 library(tidyr)
@@ -21,6 +22,7 @@ library(forcats)
 #install.packages("rsample")
 library(rsample)
 library(recipes)
+library(knitr)
 
 ###################################################################################################
 ## PART 1 : setting the working environment and merging the learning data into a single database ##
@@ -193,17 +195,19 @@ learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id
 ## Step 3 Missing data and odd descriptive statistics
 write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
 
-##Step 4 Creation of a glossary with all the corresponding variables
-##modification of the names for regions.csv and department.csv
-lines_region <- readLines("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/regions.csv")
+## 4 - GLOSSARY WITH CORRESPONDING VAIABLES 
+
+## modification of the names for regions.csv and department.csv
+
+lines_region <- readLines("project-3-files/regions.csv")
 lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
 lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
-writeLines(lines_region,"C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/regions_copie.csv")
+writeLines(lines_region,"project-3-files/regions_copie.csv")
 
-lines_departments <- readLines("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/departments.csv")
+lines_departments <- readLines("project-3-files/departments.csv")
 lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
 lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
-writeLines(lines_departments,"C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/departments_copie.csv")
+writeLines(lines_departments,"project-3-files/departments_copie.csv")
 
 ## creation of the glossary
 
@@ -217,10 +221,9 @@ glossary <- lapply(files, read_csv, col_types = cols(.default = "c")) |>
 View(glossary)
 write_excel_csv(glossary, "glossary.csv")
 
-####################################################
-## PART 2 : handling missing data & sanity checks ##
-####################################################
-## Missing data and odd descriptive statistics
+############################
+## PART 2 : Sanity checks ##
+############################
 
 learning_set_complete %>%
   mutate(across(where(is.character), as.factor)) %>%
@@ -253,20 +256,31 @@ write.csv(na_summary, "na_summary_learning_set_complete.csv")
 # Coherence among individual characteristics ##
 ###############################################
 
+self_emp_codes <- c("ce_2_1", "ce_2_2", "ce_2_3")
+salaried_codes <- c("ce_1_1", "ce_1_2", "ce_1_3", "ce_1_4", "ce_1_5", "ce_1_6")
+
 d <- learning_set_complete %>%
   mutate(
-    retired        = !is.na(retirement_age) | !is.na(retirement_pay),
+    et_code        = str_to_lower(str_squish(as.character(employment_type))),
+    ret_et_code    = str_to_lower(str_squish(as.character(former_employment_type))),
+    act_code       = str_to_lower(str_squish(as.character(activity_type))),
+    
+    retired        = !is.na(retirement_age) | !is.na(retirement_pay) | (act_code == "ta_2_1"),
     has_contract   = !is.na(contract_type),
     has_salary     = !is.na(salary),
     has_ret_ct     = !is.na(contract_type_retired),
     has_ret_wc     = !is.na(working_conditions_retired),
     has_ret_hours  = !is.na(working_hours_retired),
-    has_former_et  = !is.na(former_employment_type),
-    et_norm        = str_squish(toupper(as.character(employment_type))),
-    ret_et_norm    = str_squish(toupper(as.character(former_employment_type))),
-    act_norm       = str_squish(toupper(as.character(activity_type))),
-    is_self_emp    = str_starts(et_norm, "NON SALARI"),
-    is_dup_person  = !is.na(person_id) & (n() > 1L) # computed below via group_by / add_count
+    has_former_et  = !is.na(ret_et_code),
+    
+    is_self_emp      = et_code %in% self_emp_codes,
+    is_salaried_et   = et_code %in% salaried_codes,
+    is_former_self   = ret_et_code %in% self_emp_codes,
+    is_active_act    = act_code == "ta_1_1",
+    is_unemployed    = act_code == "ta_1_2",
+    is_retired_act   = act_code == "ta_2_1",
+    is_student_act   = act_code == "ta_2_2",
+    is_child_act     = act_code == "ta_2_3"
   ) %>%
   add_count(person_id, name = "n_person_id")
 
@@ -274,62 +288,113 @@ flags <- d %>%
   transmute(
     person_id,
     
-    # Our first checks
-    child_with_job      = age < 14 & has_contract,
-    salary_no_job       = has_salary & !has_contract,
-    bad_salary          = has_salary & salary <= 0,
-    bad_hours           = !is.na(working_hours) & (working_hours <= 0 | working_hours > 3000),
-    retired_too_young   = retired & retirement_age < 40,
-    retired_after_age   = retired & retirement_age > age,
-    pension_not_ret     = !is.na(retirement_pay) & !retired,
-    retired_salary      = retired & has_salary,
-    student_retired     = is_student & retired,
+    # First checks
+    child_with_job          = (age < 14 | is_child_act) & has_contract,
+    salary_no_job           = has_salary & !has_contract & !is_self_emp,
+    bad_salary              = has_salary & salary <= 0,
+    bad_hours               = !is.na(working_hours) & (working_hours <= 0 | working_hours > 3000),
+    retired_too_young       = retired & retirement_age < 40,
+    retired_after_age       = retired & retirement_age > age,
+    pension_not_ret         = !is.na(retirement_pay) & !retired,
+    retired_salary          = retired & has_salary,
+    student_retired         = (is_student | is_student_act) & retired,
     
     # Age & demographics
-    bad_age             = !is.na(age) & (age < 0 | age > 115),
-    student_too_old     = is_student & !is.na(age) & age > 35,
-    child_working_hours = !is.na(age) & age < 14 & !is.na(working_hours) & working_hours > 0,
+    bad_age                 = !is.na(age) & (age < 0 | age > 115),
+    age_child_act_mismatch  = (!is.na(age) & age < 14 & !is_child_act) | (!is.na(age) & age >= 14 & is_child_act),
+    student_too_old         = (is_student | is_student_act) & !is.na(age) & age > 35,
+    child_working_hours     = !is.na(age) & age < 14 & !is.na(working_hours) & working_hours > 0,
     
-    # Active employment, contract & pay 
-    contract_no_et      = has_contract & is.na(employment_type),
-    salary_self_emp_ct  = is_self_emp & has_contract,
-    hours_no_job        = !is.na(working_hours) & working_hours > 0 & !has_contract & !is_self_emp,
-    extreme_salary      = has_salary & (salary < 200 | salary > 500000), # adjust to monthly vs annual scale
-    emp_count_zero_or_neg = !is.na(employee_count) & employee_count <= 0,
+    # Active employment, contract & pay
+    contract_no_et          = has_contract & is.na(et_code),
+    active_no_et            = is_active_act & is.na(et_code),
+    salaried_no_contract    = is_salaried_et & !has_contract,
+    salary_self_emp_ct      = is_self_emp & has_contract,
+    hours_no_job            = !is.na(working_hours) & working_hours > 0 & !has_contract & !is_self_emp,
+    extreme_salary          = has_salary & (salary < 200 | salary > 500000), # check monthly vs annual
+    emp_count_zero_or_neg   = !is.na(employee_count) & employee_count <= 0,
     job_desc_retired_active = !is.na(job_description_retired) & !retired,
     
-    # Retirement & former-job consistency 
-    retired_no_age      = !is.na(retirement_pay) & is.na(retirement_age),
-    retired_bad_pay     = !is.na(retirement_pay) & retirement_pay <= 0,
-    retired_bad_hours   = has_ret_hours & (working_hours_retired <= 0 | working_hours_retired > 3000),
-    retired_has_hours   = retired & has_ret_hours & working_hours_retired > 0,
-    retired_active_ct   = retired & has_contract,
-    active_has_ret_ct   = !retired & (has_ret_ct | has_ret_wc),
-    retired_no_former_et = retired & !has_former_et & !has_ret_ct,
-    retired_emp_cnt_bad = !is.na(employee_count_retired) & employee_count_retired <= 0,
+    # Retirement & former-job consistency
+    retired_no_age          = !is.na(retirement_pay) & is.na(retirement_age),
+    retired_bad_pay         = !is.na(retirement_pay) & retirement_pay <= 0,
+    retired_bad_hours       = has_ret_hours & (working_hours_retired <= 0 | working_hours_retired > 3000),
+    retired_has_hours       = retired & has_ret_hours & working_hours_retired > 0,
+    retired_active_ct       = retired & has_contract,
+    retired_has_et          = retired & !is.na(et_code),
+    active_has_ret_ct       = !retired & (has_ret_ct | has_ret_wc),
+    former_et_active_ct     = !retired & has_former_et & has_contract,
+    former_et_self_ret_ct   = is_former_self & has_ret_ct,
+    retired_no_former_et    = retired & !has_former_et & !has_ret_ct,
+    retired_emp_cnt_bad     = !is.na(employee_count_retired) & employee_count_retired <= 0,
     
     # Activity vs status mismatches
-    retired_flag_not_act = retired & !is.na(activity_type) & !str_detect(act_norm, "RETR|INACT"),
-    student_with_salary  = is_student & has_salary & !is.na(working_hours) & working_hours > 2000,
+    retired_flag_not_act    = (retired & !is_retired_act) | (is_retired_act & !retired),
+    inactive_has_et         = (is_child_act | is_student_act) & !is.na(et_code),
+    unemployed_has_et       = is_unemployed & !is.na(et_code),
+    student_with_salary     = (is_student | is_student_act) & has_salary & !is.na(working_hours) & working_hours > 2000 & code_occupation_42 != "csp_8_4" & contract_type != "APP",
     
     # Geography & coordinates
-    bad_lat             = !is.na(latitude)  & (latitude < -90  | latitude > 90),
-    bad_lon             = !is.na(longitude) & (longitude < -180 | longitude > 180),
-    france_coord_drift  = !is.na(latitude) & !is.na(longitude) &
+    bad_lat                 = !is.na(latitude)  & (latitude < -90  | latitude > 90),
+    bad_lon                 = !is.na(longitude) & (longitude < -180 | longitude > 180),
+    france_coord_drift      = !is.na(latitude) & !is.na(longitude) &
       (latitude < 41 | latitude > 51.5 | longitude < -5.5 | longitude > 10),
-    coords_missing_xy   = (!is.na(latitude) & is.na(X)) | (is.na(latitude) & !is.na(X)),
-    dept_region_missing = !is.na(job_department) & is.na(job_region),
+    coords_missing_xy       = (!is.na(latitude) & is.na(X)) | (is.na(latitude) & !is.na(X)),
+    dept_region_missing     = !is.na(job_department) & is.na(job_region),
     
     # IDs & duplicates
-    missing_person_id   = is.na(person_id) | str_trim(as.character(person_id)) == "",
-    dup_person_id       = !missing_person_id & n_person_id > 1L,
-    missing_insee       = is.na(insee_code) | str_trim(as.character(insee_code)) == ""
+    missing_person_id       = is.na(person_id) | str_trim(as.character(person_id)) == "",
+    dup_person_id           = !missing_person_id & n_person_id > 1L,
+    missing_insee           = is.na(insee_code) | str_trim(as.character(insee_code)) == ""
   ) %>%
   mutate(across(-person_id, ~ coalesce(as.logical(.x), FALSE)))
 
-# Counts per flag (sorted descending)
 flag_counts <- sort(colSums(flags[-1]), decreasing = TRUE)
 print(flag_counts)
+
+#### SUGGESTIONS DE FIXES A VALIDER PUIS APPLIQUER
+
+#######################
+## We have 1 bad age ##
+#######################
+
+flags %>% filter(bad_age == TRUE)
+learning_set_complete %>% filter(person_id == "92942")
+
+# This person is 119 and working, which is unlikely. We drop it from the dataset. 
+
+bad_ids <- flags %>%
+  filter(bad_age | (bad_age & salaried_no_contract)) %>%
+  pull(person_id)
+
+train_clean <- train_df %>%
+  filter(!(person_id %in% bad_ids))
+
+################################
+## We have 2 extreme salaries ##
+################################
+
+flags %>% filter(extreme_salary == TRUE)
+learning_set_complete %>% filter(person_id == "33010" | person_id == "51976")
+
+# Contrat d'apprentissage, doesn't look weird. Keeping them.
+
+######################################
+## We have 9 students with salaries ##
+######################################
+
+student_salary_ids <- flags %>%
+  filter(student_with_salary) %>%
+  pull(person_id) %>%
+  unique()
+
+student_salary_rows <- learning_set_complete %>%
+  filter(person_id %in% student_salary_ids)
+
+# 2 are in Apprentissage, which makes sense
+# the rest are not students. We fix the column is.student with FALSE.
+
+## We have 27 re
 
 ########################################################
 # We have 27 retired students ! (working on it below) ##
