@@ -1,14 +1,19 @@
-######################################################################################################
+##################################################################################################################
 ## Machine learning - Group 3
 ## Lydie LAZURE & Orélia SINE
 ## In this file :
-## PART I : setting the working environment and merging the learning data and labels descriptions into a single database
-## PART I : setting the working environment and merging the learning data into a single database
-## PART 2 : handling missing data & sanity checks
-######################################################################################################
+## PART 0 : Setting the working environment
+## PART 1: Merging the learning data into a single database and creation of a glossary with the labels
+## PART 2 : Sanity checks
+## PART 3 : Handling missing data
+##################################################################################################################
+
+######################################################
+## PART 0 : setting the working environment ##
+######################################################
 
 #Setting the working directory
-setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3")
+#setwd("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3")
 
 # Packages used
 library(tidyr)
@@ -21,12 +26,13 @@ library(forcats)
 #install.packages("rsample")
 library(rsample)
 library(recipes)
+library(knitr)
 
-###################################################################################################
-## PART 1 : setting the working environment and merging the learning data into a single database ##
-###################################################################################################
+##########################################################################################################
+## PART 1 : Merging the learning data into a single database and creation of a glossary with the labels ##
+##########################################################################################################
 
-## Step 1 : Learning set into a single dataset
+## 1.1 - MERGE OF THE LEARNING SET INTO A SINGLE DATASET
 
 learn_dataset <- read.csv("project-3-files/learn_dataset.csv")
 colnames(learn_dataset)
@@ -81,8 +87,7 @@ similar_cols <- tibble(column = colnames(learning_set_merged)) %>%
 
 print(similar_cols, n = Inf)
 
-## Learning set complemented with additional socio-economic information : 
-names(learning_set_merged)
+## 1.2 - LEARNING SET COMPLEMENTED WITH ADDITIONAL SOCIO-ECONOMIC INFORMATION
 #list of variables present in two columns (but the only difference is that one refer to the non-retired and the other refer to the retired)
 #job_department, contract_type, working_hours,job_description,employer_type,job_category,employee_count, economic_sector,working_conditions
 #methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. 
@@ -186,24 +191,60 @@ learning_set_complete <- Reduce(
   )
 )
 
-names(learning_set_complete)
+#############################
+## Departments and regions ##
+#############################
 
+#verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? 
+job_department <- as.character(learning_set_complete$job_department)
+former_department_retired <- as.character(learning_set_complete$former_department_retired)
+job_department_retired <- as.character(learning_set_complete$job_department_retired)
+department_adm <- as.character(learning_set_complete$department_adm)
+
+identical_department <- with(learning_set_complete,
+                             (job_department == department_adm| former_department_retired == department_adm | job_department_retired == department_adm) %in% TRUE |
+                               (is.na(job_department) & is.na(job_department_retired) & is.na(former_department_retired) & is.na(department_adm))
+)
+sum(identical_department)    # department_adm is identical to at least one of the 3 others department variables, or the 4 missing variables
+sum(!identical_department)   # the other cases
+table(identical_department)
+
+identical_d <- (job_department == department_adm) %in% TRUE | (is.na(job_department) & is.na(department_adm))
+####17669 cases where department_adm is different from one of the 3 types of departments and only 7355 where it is equal.Department_adm is related to the Insee code, i.e the code of the city of residence.
+##We can make the hypothesis that people work /have worked at least in the region in which they live and thus create a new column region_adm in the learning_set_complete to make the imputations (this will be useful afterwards, when using different data for the predictive models)
+
+# merge with department_adm
+region_adm <- departments
+region_adm$department_name <- NULL
+names(region_adm)[names(region_adm) == "department"] <- "department_adm"
+names(region_adm)[names(region_adm) == "region"] <- "region_adm"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "department_adm", all = TRUE),
+  list(
+    learning_set_complete,region_adm
+  )
+)
+learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
+
+names(learning_set_complete) #To check that all the merges went well and that there are no mistakes in the names
 ## Removal of the lines were there is no individual_id (which were added after the merges)
 learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
-## Step 3 Missing data and odd descriptive statistics
+
+## 1.3 - MISSING DATA AND ODD DESCRIPTIVE STATISTICS 
 write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
 
-##Step 4 Creation of a glossary with all the corresponding variables
-##modification of the names for regions.csv and department.csv
-lines_region <- readLines("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/regions.csv")
+## 1.4 - GLOSSARY WITH CORRESPONDING VARIABLES 
+## modification of the names for regions.csv and department.csv
+
+lines_region <- readLines("project-3-files/regions.csv")
 lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
 lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
-writeLines(lines_region,"C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/regions_copie.csv")
+writeLines(lines_region,"project-3-files/regions_copie.csv")
 
-lines_departments <- readLines("C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/departments.csv")
+lines_departments <- readLines("project-3-files/departments.csv")
 lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
 lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
-writeLines(lines_departments,"C:/Users/sineo/Documents/GitHub/MLGroup3/Projet/project-3/project-3-files/departments_copie.csv")
+writeLines(lines_departments,"project-3-files/departments_copie.csv")
 
 ## creation of the glossary
 
@@ -217,11 +258,11 @@ glossary <- lapply(files, read_csv, col_types = cols(.default = "c")) |>
 View(glossary)
 write_excel_csv(glossary, "glossary.csv")
 
-####################################################
-## PART 2 : handling missing data & sanity checks ##
-####################################################
-## Missing data and odd descriptive statistics
+############################
+## PART 2 : Sanity checks ##
+############################
 
+## 2.1 - IDENTIFICATION OF VARIABLES WITH MISSING DATA 
 learning_set_complete %>%
   mutate(across(where(is.character), as.factor)) %>%
   summary()
@@ -249,100 +290,233 @@ write.csv(na_summary, "na_summary_learning_set_complete.csv")
 
 # We have many missing variables from additional datasets.
 
-###############################################
-# Coherence among individual characteristics ##
-###############################################
+## 2.2 - IDENTIFICATION OF INCOHERENT CASES
+
+self_emp_codes <- c("ce_2_1", "ce_2_2", "ce_2_3")
+salaried_codes <- c("ce_1_1", "ce_1_2", "ce_1_3", "ce_1_4", "ce_1_5", "ce_1_6")
+app_intern_et  <- c("ce_1_1", "ce_1_4")
 
 d <- learning_set_complete %>%
   mutate(
-    retired      = !is.na(retirement_age),
-    has_contract = !is.na(contract_type),
-    has_salary   = !is.na(salary)
-  )
+    et_code        = str_to_lower(str_squish(as.character(employment_type))),
+    ret_et_code    = str_to_lower(str_squish(as.character(former_employment_type))),
+    act_code       = str_to_lower(str_squish(as.character(activity_type))),
+    ct_code        = str_to_upper(str_squish(as.character(contract_type))),
+    occ_code       = str_to_lower(str_squish(as.character(occupation_42))),
+    
+    retired        = !is.na(retirement_age) | !is.na(retirement_pay) | (act_code == "ta_2_1"),
+    has_contract   = !is.na(contract_type),
+    has_salary     = !is.na(salary),
+    has_ret_ct     = !is.na(contract_type_retired),
+    has_ret_wc     = !is.na(working_conditions_retired),
+    has_ret_hours  = !is.na(working_hours_retired),
+    has_former_et  = !is.na(ret_et_code),
+    
+    is_self_emp      = et_code %in% self_emp_codes,
+    is_salaried_et   = et_code %in% salaried_codes,
+    is_app_or_intern = (et_code %in% app_intern_et) | (ct_code == "APP"),
+    is_former_self   = ret_et_code %in% self_emp_codes,
+    is_active_act    = act_code == "ta_1_1",
+    is_unemployed    = act_code == "ta_1_2",
+    is_retired_act   = act_code == "ta_2_1",
+    is_student_act   = act_code == "ta_2_2",
+    is_child_act     = act_code == "ta_2_3",
+    
+    not_app_or_intern = coalesce(!is_app_or_intern, TRUE),
+    not_csp_8_4       = coalesce(occ_code != "csp_8_4", TRUE)
+  ) %>%
+  add_count(person_id, name = "n_person_id")
 
-# Row-level flags
 flags <- d %>%
   transmute(
     person_id,
-    child_with_job    = age < 14 & has_contract,
-    salary_no_job     = has_salary & !has_contract,
-    bad_salary        = has_salary & salary <= 0,
-    bad_hours         = !is.na(working_hours) & (working_hours <= 0 | working_hours > 3000),
-    retired_too_young = retired & retirement_age < 40,
-    retired_after_age = retired & retirement_age > age,
-    pension_not_ret   = !is.na(retirement_pay) & !retired,
-    retired_salary    = retired & has_salary,
-    student_retired   = is_student & retired
+    
+    # First checks
+    child_with_job          = (age < 14 | is_child_act) & has_contract,
+    salary_no_job           = has_salary & !has_contract & !is_self_emp,
+    bad_salary              = has_salary & salary <= 0,
+    bad_hours               = !is.na(working_hours) & (working_hours <= 0 | working_hours > 3000),
+    retired_too_young       = retired & retirement_age < 40,
+    retired_after_age       = retired & retirement_age > age,
+    pension_not_ret         = !is.na(retirement_pay) & !retired,
+    retired_salary          = retired & has_salary,
+    student_retired         = (is_student | is_student_act) & retired,
+    
+    # Age & demographics
+    bad_age                 = !is.na(age) & (age < 0 | age > 115),
+    age_child_act_mismatch  = (!is.na(age) & age < 14 & !is_child_act) | (!is.na(age) & age >= 14 & is_child_act),
+    student_too_old         = (is_student_act | (is_student & is_student_act)) & !is.na(age) & age > 35,
+    student_flag_old_worker = is_student & is_active_act & !is.na(age) & age > 35 & not_app_or_intern,
+    child_working_hours     = !is.na(age) & age < 14 & !is.na(working_hours) & working_hours > 0,
+    
+    # Active employment, contract & pay
+    contract_no_et          = has_contract & is.na(et_code),
+    active_no_et            = is_active_act & is.na(et_code),
+    salaried_no_contract    = is_salaried_et & !has_contract,
+    salary_self_emp_ct      = is_self_emp & has_contract,
+    hours_no_job            = !is.na(working_hours) & working_hours > 0 & !has_contract & !is_self_emp,
+    extreme_salary          = has_salary & not_app_or_intern & (salary < 200 | salary > 500000),
+    emp_count_zero_or_neg   = !is.na(employee_count) & employee_count <= 0,
+    job_desc_retired_active = !is.na(job_description_retired) & !retired,
+    
+    # Retirement & former-job consistency
+    retired_no_age          = !is.na(retirement_pay) & is.na(retirement_age),
+    retired_bad_pay         = !is.na(retirement_pay) & retirement_pay <= 0,
+    retired_bad_hours       = has_ret_hours & (working_hours_retired <= 0 | working_hours_retired > 3000),
+    retired_has_hours       = retired & has_ret_hours & working_hours_retired > 0 & !is_retired_act,
+    retired_active_ct       = retired & has_contract,
+    retired_has_et          = retired & !is.na(et_code),
+    active_has_ret_ct       = !retired & (has_ret_ct | has_ret_wc),
+    former_et_active_ct     = !retired & has_former_et & has_contract,
+    former_et_self_ret_ct   = is_former_self & has_ret_ct,
+    retired_no_former_et = retired & !has_former_et & !has_ret_ct &
+      coalesce(!(occ_code %in% c("csp_8_5", "csp_8_6")), TRUE),
+    retired_emp_cnt_bad     = !is.na(employee_count_retired) & employee_count_retired <= 0,
+    
+    # Activity vs status mismatches
+    retired_flag_not_act    = (retired & !is_retired_act) | (is_retired_act & !retired),
+    inactive_has_et         = (is_child_act | is_student_act) & !is.na(et_code),
+    unemployed_has_et       = is_unemployed & !is.na(et_code),
+    student_with_salary     = (is_student | is_student_act) & has_salary &
+      !is.na(working_hours) & working_hours > 2000 &
+      not_csp_8_4 & not_app_or_intern,
+    
+    # Geography & coordinates
+    bad_lat                 = !is.na(latitude)  & (latitude < -90  | latitude > 90),
+    bad_lon                 = !is.na(longitude) & (longitude < -180 | longitude > 180),
+    france_coord_drift      = !is.na(latitude) & !is.na(longitude) &
+      (latitude < 41 | latitude > 51.5 | longitude < -5.5 | longitude > 10),
+    coords_missing_xy       = (!is.na(latitude) & is.na(X)) | (is.na(latitude) & !is.na(X)),
+    dept_region_missing     = !is.na(job_department) & is.na(job_region),
+    
+    # IDs & duplicates
+    missing_person_id       = is.na(person_id) | str_trim(as.character(person_id)) == "",
+    dup_person_id           = !missing_person_id & n_person_id > 1L,
+    missing_insee           = is.na(insee_code) | str_trim(as.character(insee_code)) == ""
   ) %>%
-  mutate(across(-person_id, ~ coalesce(.x, FALSE)))
+  mutate(across(-person_id, ~ coalesce(as.logical(.x), FALSE)))
 
-colSums(flags[-1])
+flag_counts <- sort(colSums(flags[-1]), decreasing = TRUE)
+print(flag_counts)
 
-########################################################
-# We have 27 retired students ! (working on it below) ##
-########################################################
+#### 2.3 - HANDLING OF INCOHERENT CASES
+#######################
+## We have 1 bad age ##
+#######################
 
-# Merging d and flags
+flags %>% filter(bad_age == TRUE)
+learning_set_complete %>% filter(person_id == "92942")
 
-flags %>% count(person_id) %>% filter(n > 1)
+# This person is 119 and working, which is unlikely. We drop it from the dataset. 
 
-d <- d %>%
-  left_join(flags, by = "person_id")
+bad_ids <- flags %>%
+  filter(bad_age | (bad_age & salaried_no_contract)) %>%
+  pull(person_id)
 
-# Checking what is happening with retired students in d
-retired_students <- d %>%
-  filter(student_retired == TRUE) %>%
-  summarize(
-    n = n(),
-    mean_age = mean(age, na.rm = TRUE),
-    sd_age = sd(age, na.rm = TRUE),
-    median_age = median(age, na.rm = TRUE),
-    min_age = min(age, na.rm = TRUE),
-    max_age = max(age, na.rm = TRUE),
-    n_missing_age = sum(is.na(age))
-  )
+train_clean <- learning_set_complete %>%
+  filter(!(person_id %in% bad_ids))
 
-print(retired_students)
+################################
+## We have 2 extreme salaries ##
+################################
 
-# Minimum age is 62, and informations in retired datasets. 
-# HERE : We will need subsample to see whether retired going back to school 
-# left as this is bad for predictions, or if we should include then in retired (or students)
-# only.
+flags %>% filter(extreme_salary == TRUE) ## to identify extreme salaries
+train_clean %>% filter(person_id == "33010" | person_id == "51976")
+
+# Contrat d'apprentissage, doesn't look weird. Keeping them.
+
+######################################
+## We have 9 students with salaries ##
+######################################
+
+student_salary_ids <- flags %>%
+  filter(student_with_salary) %>%
+  pull(person_id) %>%
+  unique()
+
+flags%>% filter(student_with_salary==TRUE)
+student_salary_rows <- train_clean %>%
+  filter(person_id %in% student_salary_ids)
+# 2 are in Apprentissage, which makes sense
+# the rest are not students. We fix the column is.student with FALSE.
+student_salary_rows
+
+#################################
+## We have 27 retired students ##
+#################################
+
+student_retired_id <- flags %>%
+  filter(student_retired) %>%
+  pull(person_id) %>%
+  unique()
+
+student_retired_rows <- train_clean %>%
+  filter(person_id %in% student_retired_id)
+
+student_retired_rows
+
+# Retired might go back to school. We treat it as noise and keep as is.
+
+##################################
+## We have 160 student_too_old	##
+##################################
+
+student_too_old_id <- flags %>%
+  filter(student_too_old) %>%
+  pull(person_id) %>%
+  unique()
+
+student_too_old_rows <- learning_set_complete %>%
+  filter(person_id %in% student_too_old_id)
+
+student_too_old_rows
+
+# Again, might go back to school. We treat it as noise and keep as is.
+
+#########################
+## salaried_no_contract ##
+#########################
+
+salaried_no_contract_id <- flags %>%
+  filter(salaried_no_contract) %>%
+  pull(person_id) %>%
+  unique()
+
+salaried_no_contract_rows <- learning_set_complete %>%
+  filter(person_id %in% salaried_no_contract_id)
+
+salaried_no_contract_rows
+
+# The whole active work job block is missing for them, but we have all individual info. 
+# Dropping could add bias (missing block could be due to common characteristics)
+# So we keep as is.
+
 
 #############################
-## Departments and regions ##
-############################
+## student_flag_old_worker ##
+#############################
 
-#verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? [to be finished]
-job_department <- as.character(learning_set_complete$job_department)
-former_department_retired <- as.character(learning_set_complete$former_department_retired)
-job_department_retired <- as.character(learning_set_complete$job_department_retired)
-department_adm <- as.character(learning_set_complete$department_adm)
+student_flag_old_worker_id <- flags %>%
+  filter(student_flag_old_worker) %>%
+  pull(person_id) %>%
+  unique()
 
-identical_department <- with(learning_set_complete,
-                  (job_department == department_adm| former_department_retired == department_adm | job_department_retired == department_adm) %in% TRUE |
-                    (is.na(job_department) & is.na(job_department_retired) & is.na(former_department_retired) & is.na(department_adm))
-)
-sum(identical_department)    # department_adm is identical to at least one of the 3 others department variables, or the 4 missing variables
-sum(!identical_department)   # the other cases
-table(identical_department)
+student_flag_old_worker_rows <- learning_set_complete %>%
+  filter(person_id %in% student_flag_old_worker_id)
 
-identical_d <- (job_department == department_adm) %in% TRUE | (is.na(job_department) & is.na(department_adm))
-####17669 cases where department_adm is different from one of the 3 types of departments and only 7355 where it is equal.Department_adm is related to the Insee code, i.e the code of the city of residence.
-##We can make the hypothesis that people work /have worked at least in the region in which they live and thus create a new column region_adm in the learning_set_complete to make the imputations
+student_flag_old_worker_rows
 
-# merge with department_adm
-region_adm <- departments
-region_adm$department_name <- NULL
-names(region_adm)[names(region_adm) == "department"] <- "department_adm"
-names(region_adm)[names(region_adm) == "region"] <- "region_adm"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "department_adm", all = TRUE),
-  list(
-    learning_set_complete,region_adm
-  )
-)
-learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
+# is.student should be false, we correct it, no need to drop.
+
+# Code de nettoyage :
+#act_code == "ta_1_1" &
+#!coalesce(is_app_intern, FALSE) &
+#  (
+#    (!is.na(working_hours) & working_hours > 2000) |
+#      (!is.na(age) & age > old_worker_age_cutoff)
+#  )
+
+
 
 #########################################
 ## Contract length (TOUJOURS EN COURS) ##
@@ -360,8 +534,9 @@ person_id_overview <- learning_set_complete %>%
 
 print(as.data.frame(person_id_overview), row.names = FALSE)
 
-# Inspect person_id specifically inside contract_issues (duplicates + issue counts per person)
-issues_by_person <- contract_issues %>%
+# Inspect person_id specifically inside contract_issues (duplicates + issue counts per person) [à revoir]
+contract_issues <- flags$contract_no_et
+issues_by_person <- contract_issues  %>%
   group_by(person_id) %>%
   summarise(
     n_flagged_rows = n(),
@@ -374,101 +549,11 @@ issues_by_person <- contract_issues %>%
 
 print(as.data.frame(issues_by_person), row.names = FALSE)
 
-
-## Missing data. EN COURS : filtrer les missing values qui sont normales pour ne corriger que les anomalies
-
-## Essai + complet de sanity checks
-
-d <- learning_set_complete %>%
-  mutate(
-    retired        = !is.na(retirement_age) | !is.na(retirement_pay),
-    has_contract   = !is.na(contract_type),
-    has_salary     = !is.na(salary),
-    has_ret_ct     = !is.na(contract_type_retired),
-    has_ret_wc     = !is.na(working_conditions_retired),
-    has_ret_hours  = !is.na(working_hours_retired),
-    has_former_et  = !is.na(former_employment_type),
-    et_norm        = str_squish(toupper(as.character(employment_type))),
-    ret_et_norm    = str_squish(toupper(as.character(former_employment_type))),
-    act_norm       = str_squish(toupper(as.character(activity_type))),
-    is_self_emp    = str_starts(et_norm, "NON SALARI"),
-    is_dup_person  = !is.na(person_id) & (n() > 1L) # computed below via group_by / add_count
-  ) %>%
-  add_count(person_id, name = "n_person_id")
-
-flags <- d %>%
-  transmute(
-    person_id,
-    
-    # --- Existing checks ---
-    child_with_job      = age < 14 & has_contract,
-    salary_no_job       = has_salary & !has_contract,
-    bad_salary          = has_salary & salary <= 0,
-    bad_hours           = !is.na(working_hours) & (working_hours <= 0 | working_hours > 3000),
-    retired_too_young   = retired & retirement_age < 40,
-    retired_after_age   = retired & retirement_age > age,
-    pension_not_ret     = !is.na(retirement_pay) & !retired,
-    retired_salary      = retired & has_salary,
-    student_retired     = is_student & retired,
-    
-    # --- Age & demographics ---
-    bad_age             = !is.na(age) & (age < 0 | age > 115),
-    student_too_old     = is_student & !is.na(age) & age > 35,
-    child_working_hours = !is.na(age) & age < 14 & !is.na(working_hours) & working_hours > 0,
-    
-    # --- Active employment, contract & pay ---
-    contract_no_et      = has_contract & is.na(employment_type),
-    salary_self_emp_ct  = is_self_emp & has_contract,
-    hours_no_job        = !is.na(working_hours) & working_hours > 0 & !has_contract & !is_self_emp,
-    extreme_salary      = has_salary & (salary < 200 | salary > 500000), # adjust to monthly vs annual scale
-    emp_count_zero_or_neg = !is.na(employee_count) & employee_count <= 0,
-    job_desc_retired_active = !is.na(job_description_retired) & !retired,
-    
-    # --- Retirement & former-job consistency ---
-    retired_no_age      = !is.na(retirement_pay) & is.na(retirement_age),
-    retired_bad_pay     = !is.na(retirement_pay) & retirement_pay <= 0,
-    retired_bad_hours   = has_ret_hours & (working_hours_retired <= 0 | working_hours_retired > 3000),
-    retired_has_hours   = retired & has_ret_hours & working_hours_retired > 0,
-    retired_active_ct   = retired & has_contract,
-    active_has_ret_ct   = !retired & (has_ret_ct | has_ret_wc),
-    retired_no_former_et = retired & !has_former_et & !has_ret_ct,
-    retired_emp_cnt_bad = !is.na(employee_count_retired) & employee_count_retired <= 0,
-    
-    # --- Activity vs status mismatches ---
-    retired_flag_not_act = retired & !is.na(activity_type) & !str_detect(act_norm, "RETR|INACT"),
-    student_with_salary  = is_student & has_salary & !is.na(working_hours) & working_hours > 2000,
-    
-    # --- Geography & coordinates ---
-    bad_lat             = !is.na(latitude)  & (latitude < -90  | latitude > 90),
-    bad_lon             = !is.na(longitude) & (longitude < -180 | longitude > 180),
-    france_coord_drift  = !is.na(latitude) & !is.na(longitude) &
-      (latitude < 41 | latitude > 51.5 | longitude < -5.5 | longitude > 10),
-    coords_missing_xy   = (!is.na(latitude) & is.na(X)) | (is.na(latitude) & !is.na(X)),
-    dept_region_missing = !is.na(job_department) & is.na(job_region),
-    
-    # --- IDs & duplicates ---
-    missing_person_id   = is.na(person_id) | str_trim(as.character(person_id)) == "",
-    dup_person_id       = !missing_person_id & n_person_id > 1L,
-    missing_insee       = is.na(insee_code) | str_trim(as.character(insee_code)) == ""
-  ) %>%
-  mutate(across(-person_id, ~ coalesce(as.logical(.x), FALSE)))
-
-# Counts per flag (sorted descending)
-flag_counts <- sort(colSums(flags[-1]), decreasing = TRUE)
-print(flag_counts)
-
-# Optional: total flags per row & worst offenders
-flag_summary <- flags %>%
-  mutate(n_flags = rowSums(across(-person_id))) %>%
-  filter(n_flags > 0) %>%
-  arrange(desc(n_flags), person_id)
-
 ###########################
 ## PART 3 : MISSING DATA ##
 ###########################
 
-### A. DIAGNOSIS
-
+### 3.1 DIAGNOSIS
 # 1. Exact column groups from colnames(learning_set_complete)
 id_meta_cols <- c(
   "person_id", "insee_code", "club", "category", "federation_name", "category_name"
@@ -605,7 +690,7 @@ cat("Train remaining NAs:", sum(is.na(train_final)), "\n")
 cat("Test remaining NAs: ", sum(is.na(test_final)), "\n")
 
 
-### B. FIXES
+### 3.2. FIXES
 
 # 1. Clean blanks -> NA (preserving exact column names)
 df_clean <- learning_set_complete %>%
