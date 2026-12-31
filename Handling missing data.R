@@ -15,7 +15,7 @@ library(ranger)
 ## PART 3 : MISSING DATA ##   (learning set only)
 ###########################
 
-## 0. Column groups -------------------------------------------------------
+## 0. Column groups 
 id_cols    <- c("person_id", "insee_code")
 target_col <- "target"
 
@@ -444,3 +444,6 @@ for (nom in names(modeles)) {
 }
 
 
+=======
+    "\nRecommended     :", chosen, "\n")
+>>>>>>> 273af801d6d5adf7f666bc4998cc8d3f5c80fddd
