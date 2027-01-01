@@ -1,5 +1,4 @@
 ---
-<<<<<<< HEAD
 title: "ML report grp3"
 author: "Lydie Lazure & Orélia Sine"
 date: "2026-12-27"
@@ -21,6 +20,10 @@ XX add what we did with regions / departments
 We worked on a few sanity checks to perform among all our variables, and supplemented them with additional ideas from AI (Gemini and Claude). 
 
 ```{r, echo = FALSE}
+library(dplyr)
+library(knitr)
+library(tidyverse)
+
 flag_summary <- flags %>%
   select(-person_id) %>%
   summarise(across(everything(), ~ sum(.x, na.rm = TRUE))) %>%
@@ -107,6 +110,13 @@ We have more than 1000 salaried with no contract rows. Inspecting them shows a w
 
 Permutation importance showed that the missingness is primarily driven by age, activity_type, and occupation_42. Since missingness here is not random and clearly structured, we do not drop the observations. However, we will handle it explicitly with slice-level and grouped-CV ablation checks.
 
+## Machine learning on the learning set
+
+## Training and testing 
+
+## Predictions file
+
+## Conclusion
 
 ## References
 

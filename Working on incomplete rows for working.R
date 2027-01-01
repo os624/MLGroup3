@@ -1,6 +1,9 @@
+# Working with no contract missing rows
+# Checking here whether the missing variables are random
+
 library(dplyr)
-library(pROC)     # for AUC / ROC (optional if you use another metric)
-library(ranger)   # fast baseline RF; swap for your actual model/preds
+library(pROC)     
+library(ranger)   
 
 # -------------------------------------------------------------------------
 # 1. Define slices (assuming `learning_set_complete` and `flags` exist)
@@ -53,8 +56,6 @@ print(slice_rates)
 # 3. Evaluate model predictions on a held-out validation/test set
 #    Replace `test_df` and `pred_prob` with your actual split & model output.
 # -------------------------------------------------------------------------
-# Example placeholder: attach your out-of-fold / test probabilities `pred_prob`
-# test_df <- df_eval %>% filter(split == "test") %>% mutate(pred_prob = ...)
 
 eval_by_slice <- function(data, prob_col = "pred_prob", threshold = 0.5) {
   data %>%
@@ -126,12 +127,7 @@ cat(sprintf("Flag predictability AUC (with job cols):    %.3f\n", auc_all))
 cat(sprintf("Flag predictability AUC (demo/geo only):   %.3f\n", auc_demo))
 
 # -------------------------------------------------------------------------
-# 5. Optional: ablation on `target` (with vs. without NA indicators)
-#    Run your actual training/CV loop twice:
-#      (a) baseline features + `contract_is_na` / `job_na_count`
-#      (b) baseline features ONLY (no missingness indicators)
-#    Compare `eval_by_slice(test_a)` vs `eval_by_slice(test_b)` and also
-#    check macro-slice accuracy so large slices don't hide slice collapse.
+# Checking drivers 
 # -------------------------------------------------------------------------
 
 library(dplyr)
