@@ -12,7 +12,7 @@ output: pdf_document
 
 # Merging and renaming variables
 
-The files for the retired had the same variable names as the main file. We renamed consequantly each of them *_retired in order to perform a clean merge afterwards. 
+The files for the retired had the same variable names as the main file. We renamed consequently each of them *_retired in order to perform a clean merge afterwards. 
 
 XX add what we did with regions / departments
 
@@ -41,7 +41,7 @@ We have 27 retired students. All seem to be retired people, we keep them as is, 
 We have 6499 individuals both active and retired. => to check whether they perceive a retirement pension, then put them in right category.
 
 We have non matching departments, which seems to be coming from divergent sources (department of job compared to birth department), so we don't change anything here either. 
-XXX contract kenght checks.
+XXX contract lenght checks.
 
 !! some occupation codes don't match actual occupation. 
 
@@ -63,7 +63,179 @@ We tested several methods to assess which is best, ranging from summaries (mode,
 
 ## Machine learning on the learning set
 
+<<<<<<< HEAD
 
+=======
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+
+# Diagnosis
+
+We are missing many values in all additional dataframes added to the main one. We further evaluate how much we are missing, and withing missing values, which are structural, and whoch are actual missing data which would interfere with our predictions later on. 
+
+```{r}
+# 1. Exact column groups from colnames(learning_set_complete)
+id_meta_cols <- c(
+  "person_id", "insee_code", "club", "category", "federation_name", "category_name"
+)
+
+target_col <- "target"
+
+demo_cols <- c("age", "sex", "household_type", "is_student", "activity_type", "highest_diploma")
+
+geo_cols <- c(
+  "city_population", "latitude", "longitude", "X", "Y",
+  "city_name_adm", "city_type_adm", "department_adm", "job_department", "job_region"
+)
+
+active_num_cols <- c("salary", "working_hours", "employee_count")
+active_cat_cols <- c(
+  "job_description", "occupation_42", "employment_type", "economic_sector",
+  "contract_type", "job_category", "working_conditions", "employer_type", "N2", "N1"
+)
+
+retired_num_cols <- c("retirement_age", "working_hours_retired", "employee_count_retired", "retirement_pay")
+retired_cat_cols <- c(
+  "job_description_retired", "former_occupation_42", "former_employment_type",
+  "economic_sector_retired", "contract_type_retired", "job_category_retired",
+  "working_conditions_retired", "employer_type_retired",
+  "former_department_retired", "former_region_retired",
+  "job_department_retired", "job_region_retired", "N2_retired", "N1_retired"
+)
+
+all_num_cols <- unique(c(
+  active_num_cols, retired_num_cols,
+  "age", "city_population", "latitude", "longitude", "X", "Y"
+))
+
+parse_num_safe <- function(x) {
+  if (is.numeric(x)) return(as.numeric(x))
+  parse_number(
+    as.character(x),
+    na = c("", "NA", "N/A", "NC", "NON CONCERNÉ", "MISSING_ACTIVE", "MISSING_RETIRED", "MISSING_OTHER")
+  )
+}
+
+# 2. Clean blank strings -> NA & audit missingness
+df_clean <- learning_set_complete %>%
+  mutate(across(where(~ is.character(.x) || is.factor(.x)), ~ {
+    x <- str_squish(as.character(.x))
+    na_if(x, "")
+  }))
+
+missing_summary <- tibble(
+  column = names(df_clean),
+  n_na   = colSums(is.na(df_clean)),
+  pct_na = round(100 * colSums(is.na(df_clean)) / nrow(df_clean), 2)
+) %>%
+  arrange(desc(pct_na))
+
+print(as.data.frame(missing_summary), row.names = FALSE)
+
+# 3. Structural encoding + missingness indicators (computed before numeric parsing)
+key_num_indicators <- all_num_cols
+
+df_structured <- df_clean %>%
+  filter(!is.na(.data[[target_col]])) %>%
+  mutate(
+    across(all_of(key_num_indicators), ~ as.integer(is.na(.x)), .names = "{.col}_na"),
+    
+    # Parse numeric columns safely before factoring/imputing so group medians stay <double>
+    across(all_of(all_num_cols), parse_num_safe),
+    
+    # Structural labels for active vs retired categoricals
+    across(all_of(active_cat_cols), ~ fct_na_value_to_level(factor(.x), level = "MISSING_ACTIVE")),
+    across(all_of(retired_cat_cols), ~ fct_na_value_to_level(factor(.x), level = "MISSING_RETIRED")),
+    
+    # Remaining demographic / geo / meta categoricals
+    across(c("sex", "household_type", "activity_type", "highest_diploma",
+             "city_name_adm", "city_type_adm", "department_adm",
+             "job_department", "job_region", "club", "category",
+             "federation_name", "category_name"),
+           ~ fct_na_value_to_level(factor(.x), level = "MISSING_OTHER")),
+    
+    is_student = as.logical(coalesce(is_student, FALSE))
+  )
+
+# Inspect any columns that had non-numeric strings before coercion
+non_numeric_audit <- df_clean %>%
+  select(all_of(all_num_cols)) %>%
+  summarise(across(everything(), ~ sum(!is.na(.x) & is.na(parse_num_safe(.x)))))
+print(non_numeric_audit)
+
+# 4. Leakage-safe train/test split + group-aware numeric imputation
+set.seed(42)
+split    <- initial_split(df_structured, prop = 0.8, strata = target)
+train_df <- training(split)
+test_df  <- testing(split)
+
+train_group_meds <- train_df %>%
+  group_by(activity_type) %>%
+  summarise(
+    across(all_of(all_num_cols), ~ median(.x, na.rm = TRUE), .names = "med_{.col}"),
+    .groups = "drop"
+  )
+
+global_meds <- summarise(
+  train_df,
+  across(all_of(all_num_cols), ~ median(.x, na.rm = TRUE))
+)
+
+impute_by_group <- function(data) {
+  out <- data %>% left_join(train_group_meds, by = "activity_type")
+  for (col in all_num_cols) {
+    med_col <- paste0("med_", col)
+    g_med   <- as.numeric(global_meds[[col]])
+    out[[col]] <- coalesce(as.numeric(out[[col]]), as.numeric(out[[med_col]]), g_med)
+    out[[med_col]] <- NULL
+  }
+  out
+}
+
+train_imputed <- impute_by_group(train_df)
+test_imputed  <- impute_by_group(test_df)
+
+# 5. Recipes pass (zero-variance removal + any leftover nominal/numeric NAs)
+rec <- recipe(target ~ ., data = train_imputed) %>%
+  update_role(person_id, insee_code, new_role = "id") %>%
+  step_zv(all_predictors()) %>%
+  step_impute_median(all_numeric_predictors(), -all_outcomes()) %>%
+  step_impute_mode(all_nominal_predictors(), -all_outcomes())
+
+rec_prep    <- prep(rec, training = train_imputed)
+train_final <- bake(rec_prep, new_data = train_imputed)
+test_final  <- bake(rec_prep, new_data = test_imputed)
+
+cat("Train remaining NAs:", sum(is.na(train_final)), "\n")
+cat("Test remaining NAs: ", sum(is.na(test_final)), "\n")
+```
+
+# Handling missing data
+The pipeline prepares learning_set_complete for machine learning by treating missingness as a structured signal. teh idea here is to not confuse missing data for a mistake or a truly missing information whan teh fact that it is missign is structural. For instance, a student will have NA for the variable retirement_pension. 
+
+First, blank and whitespace-only strings are all set to NA, in case our dataset was not properly cleaned. Then, all rows lacking target are removed so formatting artifacts do not masquerade as categories. 
+
+Next, six anom_* rules detect abnormal cross-block contradictions (such as active pay/contract fields alongside missing employment_type, overlapping active and retired blocks, or partial club/federation records) and sum them into n_abnormal_flags so severe multi-anomaly rows can be filtered out (MAX_ANOM <- 2L) before modeling. 
+
+Before any coercion occurs, binary *_na missing-indicator columns are recorded—an approach known in supervised learning as the missing indicator method when missingness can be informative—and cohort-specific NAs are labeled as STRUCT_MISSING_ACTIVE or STRUCT_MISSING_RETIRED while numeric fields are parsed safely. 
+
+Finally, a recipes workflow removes zero-variance predictors, maps remaining factor NAs via step_unknown(), reserves unseen levels via step_novel(), pools rare categories with step_other(), imputes remaining numeric gaps using medians via step_impute_median(), and encodes nominal predictors with step_dummy()—noting that fitting prep() on the full learning set without a split is only for exploration and should move inside cross-validation or a train/test split before final evaluation.   
+
+```{r}
+## here copy the final code for missing data handling
+```
+
+
+## Setting the meta parameters and machine learning on the learning dataset
+
+## Test set
+
+## Predictions and assessment of the quality of the predictions
+
+## Conclusion
+>>>>>>> b300322fc95cbc880d55429a87faf1989d1c02ac
 
 ## References
 

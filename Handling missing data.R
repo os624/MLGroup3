@@ -442,8 +442,3 @@ for (nom in names(modeles)) {
               append = file.exists(fichier),
               col.names = !file.exists(fichier))
 }
-
-
-=======
-    "\nRecommended     :", chosen, "\n")
->>>>>>> 273af801d6d5adf7f666bc4998cc8d3f5c80fddd

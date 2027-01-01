@@ -113,14 +113,27 @@ learning_set_complete <- Reduce(
 )
 # b) merge for job_department, job_department_retired and former_department_retired using departments.csv and regions.csv
 
-departments <- read.csv("project-3-files/departments.csv")
-regions <- read.csv("project-3-files/regions.csv")
-names(regions)[names(regions) == "Nom.de.la.région"] <- "region_name"
-names(departments)[names(departments) == "Nom.du.département"] <- "department_name"
+## modification of the names for regions.csv and department.csv
+
+lines_region <- readLines("project-3-files/glossary_sources/regions.csv")
+lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
+lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
+writeLines(lines_region,"project-3-files/glossary_sources/regions.csv")
+
+lines_departments <- readLines("project-3-files/glossary_sources/departments.csv")
+lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
+lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
+writeLines(lines_departments,"project-3-files/glossary_sources/departments.csv")
+
+## creation and renaming of the dataframes
+departments <- read.csv("project-3-files/glossary_sources/departments.csv")
+regions <- read.csv("project-3-files/glossary_sources/regions.csv")
+names(regions)[names(regions) == "Libellé"] <- "region_name"
+names(departments)[names(departments) == "Libellé"] <- "department_name"
 
 # merge using job_department
 job_department_complete <- departments
-names(job_department_complete)[names(job_department_complete) == "department"] <- "job_department"
+names(job_department_complete)[names(job_department_complete) == "Code"] <- "job_department"
 names(job_department_complete)[names(job_department_complete) == "region"] <- "job_region"
 names(job_department_complete)[names(job_department_complete) == "department_name"] <- "job_department_name"
 learning_set_complete <- Reduce(
@@ -129,9 +142,10 @@ learning_set_complete <- Reduce(
     learning_set_complete,job_department_complete
   )
 )
+
 #merge for former_department_retired
 former_department_retired_complete <- departments
-names(former_department_retired_complete)[names(former_department_retired_complete) == "department"] <- "former_department_retired"
+names(former_department_retired_complete)[names(former_department_retired_complete) == "Code"] <- "former_department_retired"
 names(former_department_retired_complete)[names(former_department_retired_complete) == "region"] <- "former_region_retired"
 names(former_department_retired_complete)[names(former_department_retired_complete) == "department_name"] <- "former_department_name_retired"
 learning_set_complete <- Reduce(
@@ -143,7 +157,7 @@ learning_set_complete <- Reduce(
 
 # merge for job_department_retired
 job_department_retired_complete <- departments
-names(job_department_retired_complete)[names(job_department_retired_complete) == "department"] <- "job_department_retired"
+names(job_department_retired_complete)[names(job_department_retired_complete) == "Code"] <- "job_department_retired"
 names(job_department_retired_complete)[names(job_department_retired_complete) == "region"] <- "job_region_retired"
 names(job_department_retired_complete)[names(job_department_retired_complete) == "department_name"] <- "job_department_name_retired"
 learning_set_complete <- Reduce(
@@ -168,7 +182,7 @@ names(learning_set_complete)[names(learning_set_complete)=="Nom.catégorie"] <- 
 
 # d) merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
 code_job_description <- read.csv("project-3-files/glossary_sources/code_job_description.csv")
-code_job_description_map <- read.csv("project-3-files/glossary_sources/code_job_description_map.csv")
+code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv")
 code_job_description_n1 <- read.csv("project-3-files/glossary_sources/code_job_description_n1.csv")
 code_job_description_n2 <- read.csv("project-3-files/glossary_sources/code_job_description_n2.csv")
 
@@ -195,6 +209,22 @@ learning_set_complete <- Reduce(
 ## Departments and regions ##
 #############################
 
+# merge with department_adm
+region_adm <- departments
+region_adm$department_name <- NULL
+names(region_adm)[names(region_adm) == "Code"] <- "department_adm"
+names(region_adm)[names(region_adm) == "region"] <- "region_adm"
+learning_set_complete <- Reduce(
+  function(x, y) merge(x, y, by = "department_adm", all = TRUE),
+  list(
+    learning_set_complete,region_adm
+  )
+)
+names(learning_set_complete) #To check that all the merges went well and that there are no mistakes in the names
+## Removal of the lines were there is no individual_id (which were added after the merges)
+learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
+
+#Verification of the job departments 
 #verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? 
 job_department <- as.character(learning_set_complete$job_department)
 former_department_retired <- as.character(learning_set_complete$former_department_retired)
@@ -213,42 +243,14 @@ identical_d <- (job_department == department_adm) %in% TRUE | (is.na(job_departm
 ####17669 cases where department_adm is different from one of the 3 types of departments and only 7355 where it is equal.Department_adm is related to the Insee code, i.e the code of the city of residence.
 ##We can make the hypothesis that people work /have worked at least in the region in which they live and thus create a new column region_adm in the learning_set_complete to make the imputations (this will be useful afterwards, when using different data for the predictive models)
 
-# merge with department_adm
-region_adm <- departments
-region_adm$department_name <- NULL
-names(region_adm)[names(region_adm) == "department"] <- "department_adm"
-names(region_adm)[names(region_adm) == "region"] <- "region_adm"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "department_adm", all = TRUE),
-  list(
-    learning_set_complete,region_adm
-  )
-)
-learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
-
-names(learning_set_complete) #To check that all the merges went well and that there are no mistakes in the names
-## Removal of the lines were there is no individual_id (which were added after the merges)
-learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
-
 ## 1.3 - MISSING DATA AND ODD DESCRIPTIVE STATISTICS 
 write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
 
 ## 1.4 - GLOSSARY WITH CORRESPONDING VARIABLES 
-## modification of the names for regions.csv and department.csv
-
-lines_region <- readLines("project-3-files/regions_copie.csv")
-lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
-lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
-writeLines(lines_region,"project-3-files/regions_copie.csv")
-
-lines_departments <- readLines("project-3-files/departments_copie.csv")
-lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
-lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
-writeLines(lines_departments,"project-3-files/departments_copie.csv")
 
 ## creation of the glossary
 
-files <- list.files("glossary_sources", pattern = "\\.csv$", full.names = TRUE)
+files <- list.files("project-3-files/glossary_sources", pattern = "\\.csv$", full.names = TRUE)
 glossary <- lapply(files, read_csv, col_types = cols(.default = "c")) |>
   bind_rows() |>
   select(Code, Libellé) |>
