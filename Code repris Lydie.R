@@ -236,12 +236,12 @@ write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
 ## 1.4 - GLOSSARY WITH CORRESPONDING VARIABLES 
 ## modification of the names for regions.csv and department.csv
 
-lines_region <- readLines("project-3-files/regions.csv")
+lines_region <- readLines("project-3-files/regions_copie.csv")
 lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
 lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
 writeLines(lines_region,"project-3-files/regions_copie.csv")
 
-lines_departments <- readLines("project-3-files/departments.csv")
+lines_departments <- readLines("project-3-files/departments_copie.csv")
 lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
 lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
 writeLines(lines_departments,"project-3-files/departments_copie.csv")
@@ -387,8 +387,7 @@ flags <- d %>%
     france_coord_drift      = !is.na(latitude) & !is.na(longitude) &
       (latitude < 41 | latitude > 51.5 | longitude < -5.5 | longitude > 10),
     coords_missing_xy       = (!is.na(latitude) & is.na(X)) | (is.na(latitude) & !is.na(X)),
-    dept_region_missing     = !is.na(job_department) & is.na(job_region),
-    
+
     # IDs & duplicates
     missing_person_id       = is.na(person_id) | str_trim(as.character(person_id)) == "",
     dup_person_id           = !missing_person_id & n_person_id > 1L,
@@ -413,7 +412,7 @@ bad_ids <- flags %>%
   filter(bad_age | (bad_age & salaried_no_contract)) %>%
   pull(person_id)
 
-train_clean <- learning_set_complete %>%
+train_clean <- learning_set_complete
 train_clean <- train_df %>%
   filter(!(person_id %in% bad_ids))
 

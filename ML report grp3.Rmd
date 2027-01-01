@@ -41,7 +41,7 @@ We have 27 retired students. All seem to be retired people, we keep them as is, 
 We have 6499 individuals both active and retired. => to check whether they perceive a retirement pension, then put them in right category.
 
 We have non matching departments, which seems to be coming from divergent sources (department of job compared to birth department), so we don't change anything here either. 
-XXX contract kenght checks.
+XXX contract lenght checks.
 
 !! some occupation codes don't match actual occupation. 
 
@@ -255,7 +255,3 @@ Flexible Imputation of Missing Data (van Buuren) for MCAR/MAR/MNAR concepts, The
 
 R recipes steps: Introduction to recipes, step_unknown() reference, step_novel() reference, and step_impute_median() reference.   
 
-
->>>>>>> 6a6540bafa6b300521ee3032eaace45cedbd47dc
-=======
->>>>>>> 92b1ba14f75698107d9d82cfa71f499ec17d3130
