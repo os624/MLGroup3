@@ -97,6 +97,19 @@ print(similar_cols, n = Inf)
 
 # INSEE code sanity check
 learning_set_merged$insee_code
+
+# Check person_id uniqueness & missingness across the full dataset : everything okay
+person_id_overview <- learning_set_merged %>%
+  summarise(
+    total_rows          = n(),
+    n_distinct_id       = n_distinct(person_id, na.rm = TRUE),
+    n_na_id             = sum(is.na(person_id)),
+    n_blank_id          = sum(!is.na(person_id) & trimws(as.character(person_id)) == ""),
+    n_duplicate_rows    = total_rows - n_distinct_id - n_na_id
+  )
+
+print(as.data.frame(person_id_overview), row.names = FALSE)
+
 # INSEE codes have the right format
 
 city_adm <- read.csv("project-3-files/city_adm.csv")
@@ -348,7 +361,7 @@ flags <- d %>%
     # Age & demographics
     bad_age                 = !is.na(age) & (age < 0 | age > 115),
     age_child_act_mismatch  = (!is.na(age) & age < 14 & !is_child_act) | (!is.na(age) & age >= 14 & is_child_act),
-    student_too_old         = (is_student_act | (is_student & is_student_act)) & !is.na(age) & age > 35,
+    #student_too_old         = (is_student_act | (is_student & is_student_act)) & !is.na(age) & age > 35,
     student_flag_old_worker = is_student & is_active_act & !is.na(age) & age > 35 & not_app_or_intern,
     child_working_hours     = !is.na(age) & age < 14 & !is.na(working_hours) & working_hours > 0,
     
@@ -380,9 +393,9 @@ flags <- d %>%
     retired_flag_not_act    = (retired & !is_retired_act) | (is_retired_act & !retired),
     inactive_has_et         = (is_child_act | is_student_act) & !is.na(et_code),
     unemployed_has_et       = is_unemployed & !is.na(et_code),
-    student_with_salary     = (is_student | is_student_act) & has_salary &
-      !is.na(working_hours) & working_hours > 2000 &
-      not_csp_8_4 & not_app_or_intern,
+    #student_with_salary     = (is_student | is_student_act) & has_salary &
+     # !is.na(working_hours) & working_hours > 2000 &
+     # not_csp_8_4 & not_app_or_intern,
     
     # Geography & coordinates
     bad_lat                 = !is.na(latitude)  & (latitude < -90  | latitude > 90),
@@ -479,7 +492,7 @@ train_clean$working_conditions[cible_status_to_correct] <- "P"
 test_actual_full_time_student <- (extreme_salaries_student_id_rows$working_conditions %in% "C" & extreme_salaries_student_id_rows$working_hours >= 1607) %in% TRUE
 id_actual_full_time_student_hours_salary_to_correct <- unique(extreme_salaries_student_id_rows$person_id[test_actual_full_time_student])
 
-#visualization of their age, salaries and working time for students with working time > 1607
+#visualization of their age, salaries and working time for students with working time >= 1607
 table(extreme_salaries_student_id_rows$salary[extreme_salaries_student_id_rows$person_id %in% id_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ## 2 salaries : 2799 and 4475 < 22768,2 € (annual minimum wage on January 1st 2027)
 table(extreme_salaries_student_id_rows$working_hours[extreme_salaries_student_id_rows$person_id %in% id_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ## 2 working hours : 1819 and 1856 > 1607h (annual working hours for full time workers)
 table(extreme_salaries_student_id_rows$age[extreme_salaries_student_id_rows$person_id %in% id_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ## 23 and 24 years old 
@@ -487,18 +500,56 @@ table(extreme_salaries_student_id_rows$contract_type[extreme_salaries_student_id
 
 #Sanity check 2 : to be kept as outliers 
 
+#####################################working on individuals for whom is_student is false##############################
+#####################################################################################################################
+extreme_salaries_no_student_id <- extreme_salaries_rows %>%
+  filter(!is_student) %>%
+  pull(person_id) %>%
+  unique()
+
+extreme_salaries_no_student_id_rows <- extreme_salaries_rows %>%
+  filter(person_id %in% extreme_salaries_no_student_id)
+
+table(extreme_salaries_no_student_id_rows$age) ## between 16 and 74 years old
+table(extreme_salaries_no_student_id_rows$occupation_42) ## diverse occupations, not retired
+table(extreme_salaries_no_student_id_rows$employment_type) ## all employed (no self_employed)
+table(extreme_salaries_no_student_id_rows$salary) # between 395 and 6145
+table(extreme_salaries_no_student_id_rows$contract_type) ## All except APP (apprenticeship)
+table(extreme_salaries_no_student_id_rows$job_category) ## Ordinary job (O) or Others (X) but no apprenticeship
+table(extreme_salaries_no_student_id_rows$working_conditions) ## 546 full-time / 67 not concerned / 244 part-time
+table(extreme_salaries_no_student_id_rows$working_hours) ## between 36 and 2204
+
+##extraction of workers(not student) declaring to work full time but with an annual working time lower than 1607 hours
+test_not_actual_full_time_no_student <- (extreme_salaries_no_student_id_rows$working_conditions %in% "C" & extreme_salaries_no_student_id_rows$working_hours < 1607) %in% TRUE
+id_not_actual_full_time_no_student_hours_salary <- unique(extreme_salaries_no_student_id_rows$person_id[test_not_actual_full_time_no_student])
+
+#visualization of their salaries and working time for individuals (not students) with working time < 1607
+table(extreme_salaries_no_student_id_rows$salary[extreme_salaries_no_student_id_rows$person_id %in% id_not_actual_full_time_no_student_hours_salary], useNA = "ifany") ##salaries vary between 652 and 6135 < 22768,2 € (annual minimum wage on January 1st 2027)
+table(extreme_salaries_no_student_id_rows$working_hours[extreme_salaries_no_student_id_rows$person_id %in% id_not_actual_full_time_no_student_hours_salary], useNA = "ifany") ##working hours vary between 109 and 1340 < 1607h (annual working hours for full time workers)
+table(extreme_salaries_no_student_id_rows$age[extreme_salaries_no_student_id_rows$person_id %in% id_not_actual_full_time_no_student_hours_salary], useNA = "ifany") ## between 18 and 74 years old
+table(extreme_salaries_no_student_id_rows$contract_type[extreme_salaries_no_student_id_rows$person_id %in% id_not_actual_full_time_no_student_hours_salary],useNA = "ifany") ## working contract : all contract types except APP
+
+#Sanity check 1 : for individuals (no students) with less than 1607 hours worked and annual wage lower than annual minimum wage : change their working status from full time to part time
+ids_status_to_correct_no_student <- id_not_actual_full_time_no_student_hours_salary
+cible_status_to_correct_no_student <-train_clean$person_id %in% ids_status_to_correct_no_student
+sum(ids_status_to_correct_no_student %in%train_clean$person_id)# number of lines concerned, correct : 546 individuals for which the modification needs to be done (<=> all full-time changed into part-time because of the mismatch)
+train_clean[cible_status_to_correct_no_student, c("person_id", "working_conditions")] # check before modification : correct
+train_clean$working_conditions[cible_status_to_correct] <- "P"
+
+
 ######################################
-## We have 7 students with salaries ##
+## We have 7 students with salaries : not sure that we still need it as 
+## the normal students can have a salarythey should already be handled with extreme salaries ?##
 ######################################
 
-flags %>% filter(student_with_salary == TRUE) ## to have the individuals id
-View(train_clean[train_clean$person_id %in% c("7832","27668","79991","82290","90817","95366","99265"), ])
+##flags %>% filter(student_with_salary == TRUE) ## to have the individuals id
+##View(train_clean[train_clean$person_id %in% c("7832","27668","79991","82290","90817","95366","99265"), ])
 
-train_clean<- train_clean[!train_clean$person_id %in% "88007", ]
+##train_clean<- train_clean[!train_clean$person_id %in% "88007", ]
 
 # 2 are in Apprentissage, which makes sense
 # the rest are not students. We fix the column is.student with FALSE.
-student_salary_rows
+#student_salary_rows
 
 #################################
 ## We have 27 retired students ##
@@ -508,32 +559,36 @@ student_retired_id <- flags %>%
   filter(student_retired) %>%
   pull(person_id) %>%
   unique()
+
+student_retired_id
 
 student_retired_rows <- train_clean %>%
   filter(person_id %in% student_retired_id)
 
-student_retired_rows
+table(student_retired_rows$age) ##age between 62 and 91
+table(student_retired_rows$occupation_42) ##all declared as retired
 
 # Retired might go back to school. We treat it as noise and keep as is.
 
 ##################################
-## We have 160 student_too_old	##
+## We have 2 student_too_old suggestion here to remove it as well, because the threshold of 35 is subjective and making adjustments
+## based on the age only is a strong assumption. Also in the previous test : we already admitted retired students
 ##################################
 
-student_too_old_id <- flags %>%
-  filter(student_too_old) %>%
-  pull(person_id) %>%
-  unique()
+#student_too_old_id <- flags %>%
+  #filter(student_too_old) %>%
+  #pull(person_id) %>%
+  #unique()
 
-student_too_old_rows <- learning_set_complete %>%
-  filter(person_id %in% student_too_old_id)
+#student_too_old_rows <- learning_set_complete %>%
+  #filter(person_id %in% student_too_old_id)
 
-student_too_old_rows
+#student_too_old_rows
 
 # Again, might go back to school. We treat it as noise and keep as is.
 
 #########################
-## salaried_no_contract ##
+## 1015 salaried_no_contract ##
 #########################
 
 salaried_no_contract_id <- flags %>%
@@ -541,151 +596,29 @@ salaried_no_contract_id <- flags %>%
   pull(person_id) %>%
   unique()
 
-salaried_no_contract_rows <- learning_set_complete %>%
+salaried_no_contract_rows <- train_clean %>%
   filter(person_id %in% salaried_no_contract_id)
 
 salaried_no_contract_rows
 
-# The whole active work job block is missing for them, but we have all individual info. 
+# Only the occupation and the information on the employment type is provided
+# The rest of active work job block is missing for them, but we have all individual info. 
 # Dropping could add bias (missing block could be due to common characteristics)
 # So we keep as is.
 
-
 #############################
-## student_flag_old_worker ##
+## 85 student_flag_old_worker : risk of redundancy with extreme salaries as well ? ##
 #############################
 
-student_flag_old_worker_id <- flags %>%
-  filter(student_flag_old_worker) %>%
-  pull(person_id) %>%
-  unique()
+#student_flag_old_worker_id <- flags %>%
+ # filter(student_flag_old_worker) %>%
+ # pull(person_id) %>%
+ # unique()
 
-flags %>% filter(extreme_salary == TRUE)
-learning_set_complete %>% filter(person_id == "33010" | person_id == "51976")
+#flags %>% filter(extreme_salary == TRUE)
+#learning_set_complete %>% filter(person_id == "33010" | person_id == "51976")
 
 # Contrat d'apprentissage, doesn't look weird. Keeping them.
-
-######################################
-## We have 9 students with salaries ##
-######################################
-
-student_salary_ids <- flags %>%
-  filter(student_with_salary) %>%
-  pull(person_id) %>%
-  unique()
-
-student_salary_rows <- learning_set_complete %>%
-  filter(person_id %in% student_salary_ids)
-
-# 2 are in Apprentissage, which makes sense
-# the rest are not students. We fix the column is.student with FALSE.
-
-#################################
-## We have 27 retired students ##
-#################################
-
-student_retired_id <- flags %>%
-  filter(student_retired) %>%
-  pull(person_id) %>%
-  unique()
-
-student_retired_rows <- learning_set_complete %>%
-  filter(person_id %in% student_retired_id)
-
-student_retired_rows
-
-# Retired might go back to school. We treat it as noise and keep as is.
-
-##################################
-## We have 160 student_too_old	##
-##################################
-
-student_too_old_id <- flags %>%
-  filter(student_too_old) %>%
-  pull(person_id) %>%
-  unique()
-
-student_too_old_rows <- learning_set_complete %>%
-  filter(person_id %in% student_too_old_id)
-
-student_too_old_rows
-
-# Again, might go back to school. We treat it as noise and keep as is.
-
-#########################
-## salaried_no_contract ##
-#########################
-
-salaried_no_contract_id <- flags %>%
-  filter(salaried_no_contract) %>%
-  pull(person_id) %>%
-  unique()
-
-salaried_no_contract_rows <- learning_set_complete %>%
-  filter(person_id %in% salaried_no_contract_id)
-
-salaried_no_contract_rows
-
-# The whole active work job block is missing for them, but we have all individual info. 
-# Dropping could add bias (missing block could be due to common characteristics)
-# So we keep as is.
-
-
-#############################
-## student_flag_old_worker ##
-#############################
-
-student_flag_old_worker_id <- flags %>%
-  filter(student_flag_old_worker) %>%
-  pull(person_id) %>%
-  unique()
-
-student_flag_old_worker_rows <- learning_set_complete %>%
-  filter(person_id %in% student_flag_old_worker_id)
-
-student_flag_old_worker_rows
-
-# is.student should be false, we correct it, no need to drop.
-
-# Code de nettoyage :
-#act_code == "ta_1_1" &
-#!coalesce(is_app_intern, FALSE) &
-#  (
-#    (!is.na(working_hours) & working_hours > 2000) |
-#      (!is.na(age) & age > old_worker_age_cutoff)
-#  )
-
-
-#########################################
-## Contract length (TOUJOURS EN COURS) ##
-#########################################
-
-# Check person_id uniqueness & missingness across the full dataset : everything okay
-person_id_overview <- learning_set_complete %>%
-  summarise(
-    total_rows          = n(),
-    n_distinct_id       = n_distinct(person_id, na.rm = TRUE),
-    n_na_id             = sum(is.na(person_id)),
-    n_blank_id          = sum(!is.na(person_id) & trimws(as.character(person_id)) == ""),
-    n_duplicate_rows    = total_rows - n_distinct_id - n_na_id
-  )
-
-print(as.data.frame(person_id_overview), row.names = FALSE)
-
-# Inspect person_id specifically inside contract_issues (duplicates + issue counts per person) [à revoir]
-contract_issues <- flags$contract_no_et
-issues_by_person <- contract_issues  %>%
-  group_by(person_id) %>%
-  summarise(
-    n_flagged_rows = n(),
-    n_distinct_et  = n_distinct(employment_type, na.rm = TRUE),
-    n_distinct_ct  = n_distinct(contract_type, na.rm = TRUE),
-    across(starts_with("issue_"), ~ sum(.x, na.rm = TRUE)),
-    .groups = "drop"
-  ) %>%
-  arrange(desc(n_flagged_rows), person_id)
-
-print(as.data.frame(issues_by_person), row.names = FALSE)
 
 ###########################
 ## PART 3 : MISSING DATA ##
@@ -699,7 +632,7 @@ print(as.data.frame(issues_by_person), row.names = FALSE)
 # - Genuine missingness -> `mode` (fitted strictly on fit_idx)
 
 .bm_na_codes     <- c("", "NA", "N/A", "NC", "NON CONCERNÉ")
-.bm_id_cols      <- c("person_id", "insee_code")
+.bm_id_cols      <- c("person_id","insee_code")
 .bm_club_cols    <- c("club", "category", "federation_name", "category_name")
 .bm_active_num   <- c("salary", "working_hours")
 .bm_active_cat   <- c(
@@ -816,7 +749,6 @@ apply_mode_imputer <- function(data, model, target_col = "target") {
   }
   d
 }
-
 # Usage in your ML script:
 # imp_fit   <- fit_mode_imputer(learning_set_complete, fit_idx = train_idx)
 # train_imp <- apply_mode_imputer(learning_set_complete[train_idx, ], imp_fit)
