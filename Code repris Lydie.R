@@ -358,7 +358,7 @@ flags <- d %>%
     salaried_no_contract    = is_salaried_et & !has_contract,
     salary_self_emp_ct      = is_self_emp & has_contract,
     hours_no_job            = !is.na(working_hours) & working_hours > 0 & !has_contract & !is_self_emp,
-    extreme_salary          = has_salary & not_app_or_intern & (salary < 6147.36) ##here 6147.36 corresponds to the lowest possible annual gross wage for apprenticeship (512.28*12)
+    extreme_salary          = has_salary & not_app_or_intern & (salary < 6147.36), ##here 6147.36 corresponds to the lowest possible annual gross wage for apprenticeship (512.28*12)
     emp_count_zero_or_neg   = !is.na(employee_count) & employee_count <= 0,
     job_desc_retired_active = !is.na(job_description_retired) & !retired,
     
@@ -414,13 +414,78 @@ View(train_clean[train_clean$person_id %in% "92942", ]) ##to see the age
 train_clean<- train_clean[!train_clean$person_id %in% "92942", ]
 
 ################################
-## We have 1 extreme salary ##
+## We have 907 extreme salaries ##
 ################################
 
-flags %>% filter(extreme_salary == TRUE) ## to identify the extreme salary
-View(train_clean[train_clean$person_id %in% "88007", ]) 
-##the individual has a CDI but a salary of 395€ which is unlikely. We drop her from the dataset
-train_clean<- train_clean[!train_clean$person_id %in% "88007", ]
+extreme_salaries_id <- flags %>%
+  filter(extreme_salary) %>%
+  pull(person_id) %>%
+  unique()
+
+extreme_salaries_rows <- train_clean %>%
+  filter(person_id %in% extreme_salaries_id)
+
+###verification of the active job variables 
+
+table(extreme_salaries_rows$age) ## the individuals are between 16 and 74
+table(extreme_salaries_rows$is_student) #856 are not declared as students and 50 are declared as students
+table(extreme_salaries_rows$activity_type) #the code of their activity type is ta_1_1 (for individuals active in the labor market, including interns or apprentice)
+table(extreme_salaries_rows$occupation_42) #only one person is in the group "profession libérales"
+table(extreme_salaries_rows$employment_type) #modalities : "placés dans une agence d'intérim", "emplois aidés", "autres emplois à durée limitée", "emplois sans durée limitée". No apprenticeship nor self-employed
+table(extreme_salaries_rows$salary) # range between 513 and 6145
+table(extreme_salaries_rows$contract_type) ## All possible modalities except APP ("Contrat d'apprentissage")
+table(extreme_salaries_rows$job_category) ##2 modalities : ordinary job or other
+table(extreme_salaries_rows$working_conditions) ## all possible modalities : full-time / part-time / not concerned 
+table(extreme_salaries_rows$working_hours) ## range between 36 and 2204
+
+#####################################working on individuals for whom is_student is true##############################
+#####################################################################################################################
+extreme_salaries_student_id <- extreme_salaries_rows %>%
+  filter(is_student) %>%
+  pull(person_id) %>%
+  unique()
+
+extreme_salaries_student_id_rows <- extreme_salaries_rows %>%
+  filter(person_id %in% extreme_salaries_student_id)
+
+table(extreme_salaries_student_id_rows$age) ## between 18 and 67
+table(extreme_salaries_student_id_rows$occupation_42) ##the jobs are diverse but the majority is "personnels des services directs aux particuliers"
+table(extreme_salaries_student_id_rows$employment_type) ## no interns
+table(extreme_salaries_student_id_rows$salary) #range from 550 to 6111
+table(extreme_salaries_student_id_rows$contract_type) ## All possible modalities except apprenticeship
+table(extreme_salaries_student_id_rows$job_category) ## "emploi ordinaire" or others
+table(extreme_salaries_student_id_rows$working_conditions) ## 23 full time / 4 not concerned / 23 part-time
+table(extreme_salaries_student_id_rows$working_hours) ## between 122 and 1856
+
+##extraction of students declaring to work full time but with an annual working time lower than 1607 hours
+test_not_actual_full_time_student <- (extreme_salaries_student_id_rows$working_conditions %in% "C" & extreme_salaries_student_id_rows$working_hours < 1607) %in% TRUE
+id_not_actual_full_time_student_hours_salary_to_correct <- unique(extreme_salaries_student_id_rows$person_id[test_not_actual_full_time_student])
+
+#visualization of their salaries and working time for students with working time < 1607
+table(extreme_salaries_student_id_rows$salary[extreme_salaries_student_id_rows$person_id %in% id_not_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ##salaries vary between 550 and 6064 < 22768,2 € (annual minimum wage on January 1st 2027)
+table(extreme_salaries_student_id_rows$working_hours[extreme_salaries_student_id_rows$person_id %in% id_not_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ##working hours vary between 132 and 823 < 1607h (annual working hours for full time workers)
+table(extreme_salaries_student_id_rows$age[extreme_salaries_student_id_rows$person_id %in% id_not_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ## between 18 and 67 years old 
+table(extreme_salaries_student_id_rows$contract_type[extreme_salaries_student_id_rows$person_id %in% id_not_actual_full_time_student_hours_salary_to_correct],useNA = "ifany") ## working contract : AUT/CDD/CDI/TOA
+
+#Sanity check 1 : for students with less than 1607 hours worked and annual wage lower than annual minimum wage : change their working status from full time to part time
+ids_status_to_correct <- id_not_actual_full_time_student_hours_salary_to_correct
+cible_status_to_correct <-train_clean$person_id %in% ids_status_to_correct
+sum(ids_status_to_correct %in%train_clean$person_id)# number of lines concerned, correct
+train_clean[cible_status_to_correct, c("person_id", "working_conditions")] # check before modification : correct
+train_clean$working_conditions[cible_status_to_correct] <- "P"
+
+
+##extraction of students declaring to work full time and with an annual working time higher than 1607 hours (to check if the salary is coherent)
+test_actual_full_time_student <- (extreme_salaries_student_id_rows$working_conditions %in% "C" & extreme_salaries_student_id_rows$working_hours >= 1607) %in% TRUE
+id_actual_full_time_student_hours_salary_to_correct <- unique(extreme_salaries_student_id_rows$person_id[test_actual_full_time_student])
+
+#visualization of their age, salaries and working time for students with working time > 1607
+table(extreme_salaries_student_id_rows$salary[extreme_salaries_student_id_rows$person_id %in% id_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ## 2 salaries : 2799 and 4475 < 22768,2 € (annual minimum wage on January 1st 2027)
+table(extreme_salaries_student_id_rows$working_hours[extreme_salaries_student_id_rows$person_id %in% id_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ## 2 working hours : 1819 and 1856 > 1607h (annual working hours for full time workers)
+table(extreme_salaries_student_id_rows$age[extreme_salaries_student_id_rows$person_id %in% id_actual_full_time_student_hours_salary_to_correct], useNA = "ifany") ## 23 and 24 years old 
+table(extreme_salaries_student_id_rows$contract_type[extreme_salaries_student_id_rows$person_id %in% id_actual_full_time_student_hours_salary_to_correct],useNA = "ifany") ## working contract : AUT
+
+#Sanity check 2 : to be kept as outliers 
 
 ######################################
 ## We have 7 students with salaries ##
