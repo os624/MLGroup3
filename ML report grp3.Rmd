@@ -12,7 +12,7 @@ output: pdf_document
 
 # Merging and renaming variables
 
-The files for the retired had the same variable names as the main file. We renamed consequantly each of them *_retired in order to perform a clean merge afterwards. 
+The files for the retired had the same variable names as the main file. We renamed consequently each of them *_retired in order to perform a clean merge afterwards. 
 
 XX add what we did with regions / departments
 
@@ -63,24 +63,10 @@ We tested several methods to assess which is best, ranging from summaries (mode,
 
 ## Machine learning on the learning set
 
-<<<<<<< HEAD
 ```{r pressure, echo=FALSE}
 plot(pressure)
 ```
 
-Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
-=======
-title: "ML Group3 Report"
-author: "Lydie Lazure & Orélia Sine"
-date: "2026-12-28"
-output: pdf_document
----
-## Introduction
-
-
-## Data cleaning and merges
-
-## Handling missing data
 
 # Diagnosis
 
