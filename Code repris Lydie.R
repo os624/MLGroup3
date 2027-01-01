@@ -236,12 +236,12 @@ write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
 ## 1.4 - GLOSSARY WITH CORRESPONDING VARIABLES 
 ## modification of the names for regions.csv and department.csv
 
-lines_region <- readLines("project-3-files/regions.csv")
+lines_region <- readLines("project-3-files/regions_copie.csv")
 lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
 lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
 writeLines(lines_region,"project-3-files/regions_copie.csv")
 
-lines_departments <- readLines("project-3-files/departments.csv")
+lines_departments <- readLines("project-3-files/departments_copie.csv")
 lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
 lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
 writeLines(lines_departments,"project-3-files/departments_copie.csv")
@@ -387,8 +387,7 @@ flags <- d %>%
     france_coord_drift      = !is.na(latitude) & !is.na(longitude) &
       (latitude < 41 | latitude > 51.5 | longitude < -5.5 | longitude > 10),
     coords_missing_xy       = (!is.na(latitude) & is.na(X)) | (is.na(latitude) & !is.na(X)),
-    dept_region_missing     = !is.na(job_department) & is.na(job_region),
-    
+
     # IDs & duplicates
     missing_person_id       = is.na(person_id) | str_trim(as.character(person_id)) == "",
     dup_person_id           = !missing_person_id & n_person_id > 1L,
@@ -413,7 +412,7 @@ bad_ids <- flags %>%
   filter(bad_age | (bad_age & salaried_no_contract)) %>%
   pull(person_id)
 
-train_clean <- learning_set_complete %>%
+train_clean <- learning_set_complete
 train_clean <- train_df %>%
   filter(!(person_id %in% bad_ids))
 
@@ -633,252 +632,133 @@ print(as.data.frame(issues_by_person), row.names = FALSE)
 ## PART 3 : MISSING DATA ##
 ###########################
 
-### 3.1 DIAGNOSIS
-# 1. Exact column groups from colnames(learning_set_complete)
-id_meta_cols <- c(
-  "person_id", "insee_code", "club", "category", "federation_name", "category_name"
-)
+#########################################################
+## Best Missing-Data Imputer (from your benchmark)     ##
+## Winner: `mode` (TEST B: 0.5089 log loss, 1-SE pick) ##
+#########################################################
+# - Structural non-applicability -> "NOT_APPLICABLE" (cat) / 0 (num)
+# - Genuine missingness -> `mode` (fitted strictly on fit_idx)
 
-target_col <- "target"
-
-demo_cols <- c("age", "sex", "household_type", "is_student", "activity_type", "highest_diploma")
-
-geo_cols <- c(
-  "city_population", "latitude", "longitude", "X", "Y",
-  "city_name_adm", "city_type_adm", "department_adm", "job_department", "job_region"
-)
-
-active_num_cols <- c("salary", "working_hours", "employee_count")
-active_cat_cols <- c(
+.bm_na_codes     <- c("", "NA", "N/A", "NC", "NON CONCERNÉ")
+.bm_id_cols      <- c("person_id", "insee_code")
+.bm_club_cols    <- c("club", "category", "federation_name", "category_name")
+.bm_active_num   <- c("salary", "working_hours")
+.bm_active_cat   <- c(
   "job_description", "occupation_42", "employment_type", "economic_sector",
-  "contract_type", "job_category", "working_conditions", "employer_type", "N2", "N1"
+  "contract_type", "job_category", "working_conditions", "employer_type",
+  "job_department", "job_region", "N2", "N1", "employee_count"
 )
-
-retired_num_cols <- c("retirement_age", "working_hours_retired", "employee_count_retired", "retirement_pay")
-retired_cat_cols <- c(
+.bm_retired_num  <- c("retirement_age", "working_hours_retired", "retirement_pay")
+.bm_retired_cat  <- c(
   "job_description_retired", "former_occupation_42", "former_employment_type",
   "economic_sector_retired", "contract_type_retired", "job_category_retired",
   "working_conditions_retired", "employer_type_retired",
   "former_department_retired", "former_region_retired",
-  "job_department_retired", "job_region_retired", "N2_retired", "N1_retired"
+  "job_department_retired", "job_region_retired", "N2_retired", "N1_retired",
+  "employee_count_retired"
 )
+.bm_other_num    <- c("age", "city_population", "latitude", "longitude", "X", "Y")
+.bm_all_num      <- c(.bm_active_num, .bm_retired_num, .bm_other_num)
 
-all_num_cols <- unique(c(
-  active_num_cols, retired_num_cols,
-  "age", "city_population", "latitude", "longitude", "X", "Y"
-))
-
-parse_num_safe <- function(x) {
+.bm_to_num <- function(x) {
   if (is.numeric(x)) return(as.numeric(x))
-  parse_number(
-    as.character(x),
-    na = c("", "NA", "N/A", "NC", "NON CONCERNÉ", "MISSING_ACTIVE", "MISSING_RETIRED", "MISSING_OTHER")
-  )
+  suppressWarnings(as.numeric(str_replace(x, ",", ".")))
 }
 
-# 2. Clean blank strings -> NA & audit missingness
-df_clean <- learning_set_complete %>%
-  mutate(across(where(~ is.character(.x) || is.factor(.x)), ~ {
-    x <- str_squish(as.character(.x))
-    na_if(x, "")
-  }))
+.bm_mode_of <- function(v) {
+  v <- v[!is.na(v)]
+  if (length(v) == 0) return(NA)
+  u <- unique(v)
+  u[which.max(tabulate(match(v, u)))]
+}
 
-missing_summary <- tibble(
-  column = names(df_clean),
-  n_na   = colSums(is.na(df_clean)),
-  pct_na = round(100 * colSums(is.na(df_clean)) / nrow(df_clean), 2)
-) %>%
-  arrange(desc(pct_na))
+.bm_has_any <- function(data, cols) {
+  present <- intersect(cols, names(data))
+  if (length(present) == 0) return(rep(FALSE, nrow(data)))
+  rowSums(!is.na(data[present])) > 0
+}
 
-print(as.data.frame(missing_summary), row.names = FALSE)
-
-# 3. Structural encoding + missingness indicators (computed before numeric parsing)
-key_num_indicators <- all_num_cols
-
-df_structured <- df_clean %>%
-  filter(!is.na(.data[[target_col]])) %>%
-  mutate(
-    across(all_of(key_num_indicators), ~ as.integer(is.na(.x)), .names = "{.col}_na"),
-    
-    # Parse numeric columns safely before factoring/imputing so group medians stay <double>
-    across(all_of(all_num_cols), parse_num_safe),
-    
-    # Structural labels for active vs retired categoricals
-    across(all_of(active_cat_cols), ~ fct_na_value_to_level(factor(.x), level = "MISSING_ACTIVE")),
-    across(all_of(retired_cat_cols), ~ fct_na_value_to_level(factor(.x), level = "MISSING_RETIRED")),
-    
-    # Remaining demographic / geo / meta categoricals
-    across(c("sex", "household_type", "activity_type", "highest_diploma",
-             "city_name_adm", "city_type_adm", "department_adm",
-             "job_department", "job_region", "club", "category",
-             "federation_name", "category_name"),
-           ~ fct_na_value_to_level(factor(.x), level = "MISSING_OTHER")),
-    
-    is_student = as.logical(coalesce(is_student, FALSE))
-  )
-
-# Inspect any columns that had non-numeric strings before coercion
-non_numeric_audit <- df_clean %>%
-  select(all_of(all_num_cols)) %>%
-  summarise(across(everything(), ~ sum(!is.na(.x) & is.na(parse_num_safe(.x)))))
-print(non_numeric_audit)
-
-# 4. Leakage-safe train/test split + group-aware numeric imputation
-set.seed(42)
-split    <- initial_split(df_structured, prop = 0.8, strata = target)
-train_df <- training(split)
-test_df  <- testing(split)
-
-train_group_meds <- train_df %>%
-  group_by(activity_type) %>%
-  summarise(
-    across(all_of(all_num_cols), ~ median(.x, na.rm = TRUE), .names = "med_{.col}"),
-    .groups = "drop"
-  )
-
-global_meds <- summarise(
-  train_df,
-  across(all_of(all_num_cols), ~ median(.x, na.rm = TRUE))
-)
-
-impute_by_group <- function(data) {
-  out <- data %>% left_join(train_group_meds, by = "activity_type")
-  for (col in all_num_cols) {
-    med_col <- paste0("med_", col)
-    g_med   <- as.numeric(global_meds[[col]])
-    out[[col]] <- coalesce(as.numeric(out[[col]]), as.numeric(out[[med_col]]), g_med)
-    out[[med_col]] <- NULL
+fit_mode_imputer <- function(data, fit_idx, target_col = "target") {
+  d <- data
+  protected <- intersect(c(.bm_id_cols, target_col), names(d))
+  d <- d %>% mutate(across(
+    where(~ is.character(.x) || is.factor(.x)) & !all_of(protected),
+    ~ {
+      x <- str_squish(as.character(.x))
+      replace(x, toupper(x) %in% .bm_na_codes, NA_character_)
+    }
+  ))
+  num_p <- intersect(.bm_all_num, names(d))
+  if (length(num_p) > 0) d <- d %>% mutate(across(all_of(num_p), .bm_to_num))
+  
+  is_active  <- .bm_has_any(d, c(.bm_active_num, .bm_active_cat))
+  is_retired <- .bm_has_any(d, c(.bm_retired_num, .bm_retired_cat))
+  has_club   <- .bm_has_any(d, .bm_club_cols)
+  
+  features <- setdiff(names(d), protected)
+  app <- lapply(setNames(features, features), function(col) {
+    if (col %in% c(.bm_active_num, .bm_active_cat)) is_active
+    else if (col %in% c(.bm_retired_num, .bm_retired_cat)) is_retired
+    else if (col %in% .bm_club_cols) has_club
+    else rep(TRUE, nrow(d))
+  })
+  
+  # Fill structural non-applicability once
+  for (col in features) {
+    miss_struct <- is.na(d[[col]]) & !app[[col]]
+    if (any(miss_struct)) {
+      d[[col]][miss_struct] <- if (is.numeric(d[[col]])) 0 else "NOT_APPLICABLE"
+    }
   }
-  out
+  
+  # Learn `mode` strictly from `fit_idx`
+  modes <- lapply(setNames(features, features), function(col) {
+    donor <- d[[col]]
+    donor[!(seq_len(nrow(d)) %in% fit_idx & app[[col]])] <- NA
+    val <- .bm_mode_of(donor)
+    if (is.na(val)) if (is.numeric(d[[col]])) 0 else "UNKNOWN" else val
+  })
+  
+  list(protected = protected, features = features, app = app, modes = modes)
 }
 
-train_imputed <- impute_by_group(train_df)
-test_imputed  <- impute_by_group(test_df)
-
-# 5. Recipes pass (zero-variance removal + any leftover nominal/numeric NAs)
-rec <- recipe(target ~ ., data = train_imputed) %>%
-  update_role(person_id, insee_code, new_role = "id") %>%
-  step_zv(all_predictors()) %>%
-  step_impute_median(all_numeric_predictors(), -all_outcomes()) %>%
-  step_impute_mode(all_nominal_predictors(), -all_outcomes())
-
-rec_prep    <- prep(rec, training = train_imputed)
-train_final <- bake(rec_prep, new_data = train_imputed)
-test_final  <- bake(rec_prep, new_data = test_imputed)
-
-cat("Train remaining NAs:", sum(is.na(train_final)), "\n")
-cat("Test remaining NAs: ", sum(is.na(test_final)), "\n")
-
-
-### 3.2. FIXES
-
-# 1. Clean blanks -> NA (preserving exact column names)
-df_clean <- learning_set_complete %>%
-  filter(!is.na(target)) %>%
-  mutate(across(where(~ is.character(.x) || is.factor(.x)), ~ {
-    x <- str_squish(as.character(.x))
-    na_if(x, "")
-  }))
-
-# 2. Detect ABNORMAL missingness (block mismatches + cross-cohort contradictions)
-abnormal_audit <- df_clean %>%
-  mutate(
-    has_active_core  = !is.na(contract_type) | !is.na(salary) | !is.na(working_hours),
-    has_active_et    = !is.na(employment_type),
-    has_retired_core = !is.na(retirement_pay) | !is.na(contract_type_retired) | !is.na(job_description_retired),
-    has_retired_age  = !is.na(retirement_age),
-    has_club_any     = !is.na(club) | !is.na(category) | !is.na(federation_name) | !is.na(category_name),
-    has_club_all     = !is.na(club) & !is.na(category) & !is.na(federation_name) & !is.na(category_name),
+apply_mode_imputer <- function(data, model, target_col = "target") {
+  d <- data
+  protected <- intersect(c(.bm_id_cols, target_col), names(d))
+  d <- d %>% mutate(across(
+    where(~ is.character(.x) || is.factor(.x)) & !all_of(protected),
+    ~ {
+      x <- str_squish(as.character(.x))
+      replace(x, toupper(x) %in% .bm_na_codes, NA_character_)
+    }
+  ))
+  num_p <- intersect(.bm_all_num, names(d))
+  if (length(num_p) > 0) d <- d %>% mutate(across(all_of(num_p), .bm_to_num))
+  
+  is_active  <- .bm_has_any(d, c(.bm_active_num, .bm_active_cat))
+  is_retired <- .bm_has_any(d, c(.bm_retired_num, .bm_retired_cat))
+  has_club   <- .bm_has_any(d, .bm_club_cols)
+  
+  for (col in model$features) {
+    if (!col %in% names(d)) next
+    applies <- if (col %in% c(.bm_active_num, .bm_active_cat)) is_active
+    else if (col %in% c(.bm_retired_num, .bm_retired_cat)) is_retired
+    else if (col %in% .bm_club_cols) has_club
+    else rep(TRUE, nrow(d))
     
-    anom_active_partial_block  = (has_active_core != has_active_et),
-    anom_retired_partial_block = (has_retired_core != has_retired_age),
-    anom_both_active_retired   = (has_active_core & has_retired_core),
-    anom_club_partial          = (has_club_any & !has_club_all),
-    anom_active_hours_no_ct    = (!is.na(working_hours) & is.na(contract_type) &
-                                    !str_starts(coalesce(toupper(employment_type), ""), "NON SALARI")),
-    anom_retired_hours_no_pay  = (!is.na(working_hours_retired) & is.na(retirement_pay)),
-    
-    n_abnormal_flags = as.integer(anom_active_partial_block) +
-      as.integer(anom_retired_partial_block) +
-      as.integer(anom_both_active_retired) +
-      as.integer(anom_club_partial) +
-      as.integer(anom_active_hours_no_ct) +
-      as.integer(anom_retired_hours_no_pay)
-  )
-
-cat("Abnormal missingness counts:\n")
-print(colSums(select(abnormal_audit, starts_with("anom_"))))
-
-# 3. Column groups for structural encoding & numeric parsing
-active_cat_cols <- c(
-  "club", "category", "federation_name", "category_name",
-  "employment_type", "contract_type", "working_conditions", "employer_type",
-  "job_description", "economic_sector", "job_category",
-  "job_department", "job_region", "N2", "N1"
-)
-
-retired_cat_cols <- c(
-  "job_description_retired", "former_occupation_42", "former_employment_type",
-  "economic_sector_retired", "contract_type_retired", "job_category_retired",
-  "working_conditions_retired", "employer_type_retired",
-  "former_department_retired", "former_region_retired",
-  "job_department_retired", "job_region_retired", "N2_retired", "N1_retired"
-)
-
-num_cols <- c(
-  "salary", "working_hours", "employee_count",
-  "retirement_age", "working_hours_retired", "employee_count_retired", "retirement_pay",
-  "age", "city_population", "latitude", "longitude", "X", "Y"
-)
-
-na_indicator_cols <- unique(c(active_cat_cols, retired_cat_cols, num_cols))
-
-# Set MAX_ANOM <- Inf if you do not want to drop multi-anomaly rows
-MAX_ANOM <- 2L
-
-df_ml_ready <- abnormal_audit %>%
-  filter(n_abnormal_flags <= MAX_ANOM) %>%
-  mutate(
-    # Missingness indicators before structural labeling / numeric coercion
-    across(all_of(na_indicator_cols), ~ as.integer(is.na(.x)), .names = "{.col}_na"),
-    
-    # Structural labels for active vs retired categoricals
-    across(all_of(active_cat_cols),  ~ fct_na_value_to_level(factor(.x), level = "STRUCT_MISSING_ACTIVE")),
-    across(all_of(retired_cat_cols), ~ fct_na_value_to_level(factor(.x), level = "STRUCT_MISSING_RETIRED")),
-    
-    # Safe numeric parsing
-    across(
-      all_of(num_cols),
-      ~ parse_number(as.character(.x), na = c("", "NA", "N/A", "NC", "NON CONCERNÉ"))
-    ),
-    
-    is_student = as.integer(coalesce(as.logical(is_student), FALSE)),
-    across(starts_with("anom_"), as.integer)
-  ) %>%
-  select(
-    -has_active_core, -has_active_et, -has_retired_core,
-    -has_retired_age, -has_club_any, -has_club_all
-  )
-
-# 4. Recipe on the full learning set (no train/test split yet)
-rec_ml <- recipe(target ~ ., data = df_ml_ready) %>%
-  update_role(person_id, insee_code, new_role = "id") %>%
-  step_rm(any_of(c("job_description", "job_description_retired", "city_name_adm"))) %>%
-  step_zv(all_predictors()) %>%
-  step_unknown(all_nominal_predictors(), -all_outcomes(), new_level = "MISSING_UNKNOWN") %>%
-  step_novel(all_nominal_predictors(), -all_outcomes(), new_level = "NEW_LEVEL") %>%
-  step_other(all_nominal_predictors(), -all_outcomes(), threshold = 0.01, other = "RARE_LEVEL") %>%
-  step_impute_median(all_numeric_predictors(), -all_outcomes()) %>%
-  step_dummy(all_nominal_predictors(), -all_outcomes(), one_hot = FALSE)
-
-rec_ml_prep <- prep(rec_ml, training = df_ml_ready)
-x_learning  <- bake(rec_ml_prep, new_data = df_ml_ready)
-
-cat("x_learning dims:", dim(x_learning), "| NAs:", sum(is.na(x_learning)), "\n")
-
-# Diagnostic check in case any column still has NAs
-na_cols_learning <- sort(colSums(is.na(x_learning)), decreasing = TRUE)
-if (any(na_cols_learning > 0)) {
-  cat("Remaining NAs in x_learning by column:\n")
-  print(head(na_cols_learning[na_cols_learning > 0], 30))
+    miss <- is.na(d[[col]])
+    if (any(miss & !applies)) {
+      d[[col]][miss & !applies] <- if (is.numeric(d[[col]])) 0 else "NOT_APPLICABLE"
+    }
+    miss_gen <- is.na(d[[col]]) & applies
+    if (any(miss_gen)) {
+      d[[col]][miss_gen] <- model$modes[[col]]
+    }
+  }
+  d
 }
+
+# Usage in your ML script:
+# imp_fit   <- fit_mode_imputer(learning_set_complete, fit_idx = train_idx)
+# train_imp <- apply_mode_imputer(learning_set_complete[train_idx, ], imp_fit)
+# valid_imp <- apply_mode_imputer(learning_set_complete[valid_idx, ], imp_fit)
