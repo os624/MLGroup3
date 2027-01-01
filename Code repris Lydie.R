@@ -328,7 +328,8 @@ d <- learning_set_complete %>%
     not_csp_8_4       = coalesce(occ_code != "csp_8_4", TRUE)
   ) %>%
   add_count(person_id, name = "n_person_id")
-
+            
+### to identify and show all the possible incoherences
 flags <- d %>%
   transmute(
     person_id,
@@ -357,7 +358,7 @@ flags <- d %>%
     salaried_no_contract    = is_salaried_et & !has_contract,
     salary_self_emp_ct      = is_self_emp & has_contract,
     hours_no_job            = !is.na(working_hours) & working_hours > 0 & !has_contract & !is_self_emp,
-    extreme_salary          = has_salary & not_app_or_intern & (salary < 200 | salary > 500000),
+    extreme_salary          = has_salary & not_app_or_intern & (salary < 6147.36) ##here 6147.36 corresponds to the lowest possible annual gross wage for apprenticeship (512.28*12)
     emp_count_zero_or_neg   = !is.na(employee_count) & employee_count <= 0,
     job_desc_retired_active = !is.na(job_description_retired) & !retired,
     
@@ -401,44 +402,35 @@ flag_counts <- sort(colSums(flags[-1]), decreasing = TRUE)
 print(flag_counts)
 
 #### 2.3 - HANDLING OF INCOHERENT CASES
+train_clean <- learning_set_complete
+
 #######################
 ## We have 1 bad age ##
 #######################
 
 flags %>% filter(bad_age == TRUE)
-learning_set_complete %>% filter(person_id == "92942")
-
-# This person is 119 and working, which is unlikely. We drop it from the dataset. 
-
-bad_ids <- flags %>%
-  filter(bad_age | (bad_age & salaried_no_contract)) %>%
-  pull(person_id)
-
-train_clean <- learning_set_complete
-train_clean <- train_df %>%
-  filter(!(person_id %in% bad_ids))
+View(train_clean[train_clean$person_id %in% "92942", ]) ##to see the age
+# This person is 119 and working, which is unlikely. We drop them from the dataset.
+train_clean<- train_clean[!train_clean$person_id %in% "92942", ]
 
 ################################
-## We have 2 extreme salaries ##
+## We have 1 extreme salary ##
 ################################
 
-flags %>% filter(extreme_salary == TRUE) ## to identify extreme salaries
-train_clean %>% filter(person_id == "33010" | person_id == "51976")
-
-# Contrat d'apprentissage, doesn't look weird. Keeping them.
+flags %>% filter(extreme_salary == TRUE) ## to identify the extreme salary
+View(train_clean[train_clean$person_id %in% "88007", ]) 
+##the individual has a CDI but a salary of 395€ which is unlikely. We drop her from the dataset
+train_clean<- train_clean[!train_clean$person_id %in% "88007", ]
 
 ######################################
-## We have 9 students with salaries ##
+## We have 7 students with salaries ##
 ######################################
 
-student_salary_ids <- flags %>%
-  filter(student_with_salary) %>%
-  pull(person_id) %>%
-  unique()
+flags %>% filter(student_with_salary == TRUE) ## to have the individuals id
+View(train_clean[train_clean$person_id %in% c("7832","27668","79991","82290","90817","95366","99265"), ])
 
-flags%>% filter(student_with_salary==TRUE)
-student_salary_rows <- train_clean %>%
-  filter(person_id %in% student_salary_ids)
+train_clean<- train_clean[!train_clean$person_id %in% "88007", ]
+
 # 2 are in Apprentissage, which makes sense
 # the rest are not students. We fix the column is.student with FALSE.
 student_salary_rows
