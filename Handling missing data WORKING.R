@@ -58,7 +58,7 @@ all_num   <- c(active_num, retired_num, other_num)
 ## 1. Turn blanks and NA codes into real NA -------------------------------
 na_codes <- c("", "NA", "N/A", "NC", "NON CONCERNÉ")
 
-df <- learning_set_complete %>%
+df <- train_clean  %>%
   filter(!is.na(.data[[target_col]])) %>%
   mutate(across(
     where(~ is.character(.x) || is.factor(.x)) & !all_of(c(id_cols, target_col)),
@@ -127,19 +127,21 @@ anomalies <- tibble(
 print(colSums(anomalies))
 
 ## 6. Fill the missing values ---------------------------------------------
-group <- if ("activity_type" %in% names(df)) coalesce(as.character(df$activity_type), "UNKNOWN") else rep("UNKNOWN", nrow(df))
 
+###Case 1 : no replacement of "former_department_retired", "former_region_retired","job_department_retired", "job_region_retired", "job_region", "job_department"by department_adm / region_adm respectively
+
+group <- if ("activity_type" %in% names(df)) coalesce(as.character(df$activity_type), "UNKNOWN") else rep("UNKNOWN", nrow(df))
 fill_block <- function(data, cols, applies, numeric) {
   cols <- intersect(cols, names(data))
   for (col in cols) {
-    x       <- data[[col]]
+    x      <- data[[col]]
     miss    <- is.na(x)
     genuine <- miss & applies
     if (!any(miss)) next
-    if (any(genuine)) data[[paste0(col, "_na")]] <- as.integer(genuine)
+    if (any(genuine)) data[[paste0(col, "_na")]] <- as.integer()
     
     if (numeric) {
-      x          <- as.numeric(x)
+      x         <- as.numeric(x)
       observed   <- ifelse(applies, x, NA_real_)
       global_med <- median(observed, na.rm = TRUE)
       if (!is.finite(global_med)) global_med <- 0
@@ -165,7 +167,7 @@ rest     <- setdiff(names(df), c(id_cols, target_col, club_cols, active_num,
 rest_num <- rest[sapply(df[rest], is.numeric)]
 rest_cat <- setdiff(rest, rest_num)
 
-learning_imputed <- df %>%
+learning_imputed_no_replacement <- df %>%
   fill_block(active_num,  is_active,  numeric = TRUE) %>%
   fill_block(active_cat,  is_active,  numeric = FALSE) %>%
   fill_block(retired_num, is_retired, numeric = TRUE) %>%
@@ -173,8 +175,13 @@ learning_imputed <- df %>%
   fill_block(club_cols,   has_club,   numeric = FALSE) %>%
   fill_block(rest_num,    everyone,   numeric = TRUE) %>%
   fill_block(rest_cat,    everyone,   numeric = FALSE) %>%
+  if (!col %in% names(data)) {
+    stop("Colonne introuvable : ", col)
+  }
   bind_cols(mutate(anomalies, across(everything(), as.integer)))
 
+setdiff(cols, names(df))
+class(cols)
 ## 7. Final check ----------------------------------------------------------
 remaining <- colSums(is.na(learning_imputed))
 cat("Rows:", nrow(learning_imputed), "| Remaining NAs:", sum(remaining), "\n")
