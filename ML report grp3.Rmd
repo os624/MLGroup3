@@ -41,8 +41,6 @@ kable(
 
 We have 27 retired students. All seem to be retired people, we keep them as is, as they might have gone back to school. 
 
-We have 6499 individuals both active and retired. => to check whether they perceive a retirement pension, then put them in right category.
-
 We have non matching departments, which seems to be coming from divergent sources (department of job compared to birth department), so we don't change anything here either. 
 XXX contract lenght checks.
 
@@ -120,7 +118,9 @@ Permutation importance showed that the missingness is primarily driven by age, a
 
 ## References
 
-Sources to verifyMissing-data theory & indicators: 
+Sources to verify
+
+Missing-data theory & indicators: 
 
 Flexible Imputation of Missing Data (van Buuren) for MCAR/MAR/MNAR concepts, The Missing Indicator Method: From Low to High Dimensions (arXiv) for predictive missingness indicators, and Dealing with missing data in covariates: The missing indicator method (TQMP) for why indicator methods are for prediction rather than causal/observational inference.   
 

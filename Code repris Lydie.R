@@ -93,185 +93,188 @@ print(similar_cols, n = Inf)
 #methodological choice : When there are additional information in the file, a merge is done to have them all in the same learning set. 
 # For the labels, the modalities are also renamed instead of having the different codes
 
-# a) merge done with insee_code (city_adm.csv, city_loc.csv, city_pop.csv)
+library(dplyr)
 
-# INSEE code sanity check
-learning_set_merged$insee_code
+# 1. Sanity checks on input dataset (assumes `learning_set_merged` already exists)
+n_start <- nrow(learning_set_merged)
+n_ids_start <- n_distinct(learning_set_merged$person_id, na.rm = TRUE)
 
-# Check person_id uniqueness & missingness across the full dataset : everything okay
 person_id_overview <- learning_set_merged %>%
   summarise(
-    total_rows          = n(),
-    n_distinct_id       = n_distinct(person_id, na.rm = TRUE),
-    n_na_id             = sum(is.na(person_id)),
-    n_blank_id          = sum(!is.na(person_id) & trimws(as.character(person_id)) == ""),
-    n_duplicate_rows    = total_rows - n_distinct_id - n_na_id
+    total_rows       = n(),
+    n_distinct_id    = n_distinct(person_id, na.rm = TRUE),
+    n_na_id          = sum(is.na(person_id)),
+    n_blank_id       = sum(!is.na(person_id) & trimws(as.character(person_id)) == ""),
+    n_duplicate_rows = total_rows - n_distinct_id - n_na_id
   )
-
 print(as.data.frame(person_id_overview), row.names = FALSE)
 
-# INSEE codes have the right format
+# Helper: read CSV keeping codes as character, deduplicating by key with a warning
+read_lookup <- function(path, key_col, rename_map = character(0)) {
+  df <- read.csv(path, colClasses = "character", check.names = TRUE)
+  if (length(rename_map) > 0) {
+    existing <- intersect(names(rename_map), names(df))
+    names(df)[match(existing, names(df))] <- unname(rename_map[existing])
+  }
+  n_before <- nrow(df)
+  df <- df %>% distinct(.data[[key_col]], .keep_all = TRUE)
+  if (nrow(df) < n_before) {
+    warning(sprintf(
+      "%s had %d duplicate '%s' rows; kept first occurrence per key.",
+      path, n_before - nrow(df), key_col
+    ))
+  }
+  df
+}
 
-city_adm <- read.csv("project-3-files/city_adm.csv")
-city_loc <- read.csv("project-3-files/city_loc.csv")
-city_pop <- read.csv("project-3-files/city_pop.csv")
-names(city_adm)[names(city_adm) == "department"] <- "department_adm"
-names(city_adm)[names(city_adm) == "Nom.de.la.commune"] <- "city_name_adm"
-names(city_adm)[names(city_adm) == "city_type"] <- "city_type_adm"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "insee_code", all = TRUE),
-  list(
-    learning_set_merged,city_pop, city_loc, city_adm
+# a) City lookups (deduplicated by insee_code)
+city_adm <- read_lookup(
+  "project-3-files/city_adm.csv",
+  key_col = "insee_code",
+  rename_map = c(
+    department        = "department_adm",
+    Nom.de.la.commune = "city_name_adm",
+    city_type         = "city_type_adm"
   )
 )
-# b) merge for job_department, job_department_retired and former_department_retired using departments.csv and regions.csv
+city_loc <- read_lookup("project-3-files/city_loc.csv", key_col = "insee_code")
+city_pop <- read_lookup("project-3-files/city_pop.csv", key_col = "insee_code")
 
-## modification of the names for regions.csv and department.csv
-
-lines_region <- readLines("project-3-files/glossary_sources/regions.csv")
-lines_region[1] <- sub("Nom de la région", "Libellé", lines_region[1], fixed = TRUE)
-lines_region[1] <- sub("region", "Code", lines_region[1], fixed = TRUE)
-writeLines(lines_region,"project-3-files/glossary_sources/regions.csv")
-
-lines_departments <- readLines("project-3-files/glossary_sources/departments.csv")
-lines_departments[1]<- sub("Nom du département", "Libellé", lines_departments[1], fixed = TRUE)
-lines_departments[1] <- sub("department", "Code", lines_departments[1], fixed = TRUE)
-writeLines(lines_departments,"project-3-files/glossary_sources/departments.csv")
-
-## creation and renaming of the dataframes
-departments <- read.csv("project-3-files/glossary_sources/departments.csv")
-regions <- read.csv("project-3-files/glossary_sources/regions.csv")
-names(regions)[names(regions) == "Libellé"] <- "region_name"
-names(departments)[names(departments) == "Libellé"] <- "department_name"
-
-# merge using job_department
-job_department_complete <- departments
-names(job_department_complete)[names(job_department_complete) == "Code"] <- "job_department"
-names(job_department_complete)[names(job_department_complete) == "region"] <- "job_region"
-names(job_department_complete)[names(job_department_complete) == "department_name"] <- "job_department_name"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "job_department", all = TRUE),
-  list(
-    learning_set_complete,job_department_complete
+# b) Departments & regions (renamed in memory; raw CSVs are NOT overwritten)
+departments <- read_lookup(
+  "project-3-files/departments_copie.csv",
+  key_col = "Code",
+  rename_map = c(
+    department         = "Code",
+    "Nom.du.département" = "department_name",
+    "Libellé"          = "department_name"
   )
 )
 
-#merge for former_department_retired
-former_department_retired_complete <- departments
-names(former_department_retired_complete)[names(former_department_retired_complete) == "Code"] <- "former_department_retired"
-names(former_department_retired_complete)[names(former_department_retired_complete) == "region"] <- "former_region_retired"
-names(former_department_retired_complete)[names(former_department_retired_complete) == "department_name"] <- "former_department_name_retired"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "former_department_retired", all = TRUE),
-  list(
-    learning_set_complete,former_department_retired_complete
+regions <- read_lookup(
+  "project-3-files/regions_copie.csv",
+  key_col = "region_code",
+  rename_map = c(
+    region           = "region_code",
+    Code             = "region_code",
+    "Nom.de.la.région" = "region_name",
+    "Libellé"        = "region_name"
   )
 )
 
-# merge for job_department_retired
-job_department_retired_complete <- departments
-names(job_department_retired_complete)[names(job_department_retired_complete) == "Code"] <- "job_department_retired"
-names(job_department_retired_complete)[names(job_department_retired_complete) == "region"] <- "job_region_retired"
-names(job_department_retired_complete)[names(job_department_retired_complete) == "department_name"] <- "job_department_name_retired"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "job_department_retired", all = TRUE),
-  list(
-    learning_set_complete,job_department_retired_complete
+# c) Club lookup
+code_club <- read_lookup(
+  "project-3-files/code_club.csv",
+  key_col = "club",
+  rename_map = c(
+    Code            = "club",
+    "Nom.fédération" = "federation_name",
+    Categorie       = "category",
+    "Nom.catégorie" = "category_name"
   )
 )
 
-# c) merge done with club(code_club.csv)
-code_club <- read.csv("project-3-files/code_club.csv")
-names(code_club)[names(code_club)=="Code"] <- "club"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "club", all = TRUE),
-  list(
-    learning_set_complete,code_club
-  )
+# d) Job description maps (kept in memory; glossary source files also read in case needed)
+code_job_description     <- read.csv("project-3-files/glossary_sources/code_job_description.csv", colClasses = "character")
+code_job_description_n1  <- read.csv("project-3-files/glossary_sources/code_job_description_n1.csv", colClasses = "character")
+code_job_description_n2  <- read.csv("project-3-files/glossary_sources/code_job_description_n2.csv", colClasses = "character")
+
+code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv", colClasses = "character")
+job_map_cols <- names(code_job_description_map)
+code_job_description_map <- code_job_description_map %>%
+  distinct(.data[[job_map_cols[1]]], .keep_all = TRUE)
+
+dept_base <- departments %>%
+  select(Code, region, department_name)
+
+dept_region_base <- departments %>%
+  select(Code, region)
+
+# Left joins only (all.x = TRUE semantics) so unmatched lookup rows never inject NA person_ids
+learning_set_complete <- learning_set_merged %>%
+  mutate(
+    insee_code                = as.character(insee_code),
+    job_department            = as.character(job_department),
+    former_department_retired = as.character(former_department_retired),
+    job_department_retired    = as.character(job_department_retired),
+    club                      = as.character(club),
+    job_description           = as.character(job_description),
+    job_description_retired   = as.character(job_description_retired)
+  ) %>%
+  left_join(city_pop, by = "insee_code") %>%
+  left_join(city_loc, by = "insee_code") %>%
+  left_join(city_adm, by = "insee_code") %>%
+  left_join(
+    dept_base %>% rename(
+      job_department      = Code,
+      job_region          = region,
+      job_department_name = department_name
+    ),
+    by = "job_department"
+  ) %>%
+  left_join(
+    dept_base %>% rename(
+      former_department_retired      = Code,
+      former_region_retired          = region,
+      former_department_name_retired = department_name
+    ),
+    by = "former_department_retired"
+  ) %>%
+  left_join(
+    dept_base %>% rename(
+      job_department_retired      = Code,
+      job_region_retired          = region,
+      job_department_name_retired = department_name
+    ),
+    by = "job_department_retired"
+  ) %>%
+  left_join(code_club, by = "club") %>%
+  left_join(
+    setNames(code_job_description_map, c("job_description_retired", "N2_retired", "N1_retired")),
+    by = "job_description_retired"
+  ) %>%
+  left_join(
+    setNames(code_job_description_map, c("job_description", "N2", "N1")),
+    by = "job_description"
+  ) %>%
+  left_join(
+    dept_region_base %>% rename(
+      department_adm = Code,
+      region_adm     = region
+    ),
+    by = "department_adm"
+  ) %>%
+  left_join(regions, by = c("region_adm" = "region_code"))
+
+# Hard assertions: row count and person_id integrity must match input
+stopifnot(
+  nrow(learning_set_complete) == n_start,
+  sum(is.na(learning_set_complete$person_id)) == 0,
+  n_distinct(learning_set_complete$person_id, na.rm = TRUE) == n_ids_start
 )
-names(learning_set_complete)[names(learning_set_complete)=="Nom.fédération"] <- "federation_name"
-names(learning_set_complete)[names(learning_set_complete)=="Categorie"] <- "category"
-names(learning_set_complete)[names(learning_set_complete)=="Nom.catégorie"] <- "category_name"
 
-# d) merge for job_description and job.description_retired using code_job_description.csv, code_job_description_map.csv, code_job_description_n1.csv and code_job_description_n2.csv
-code_job_description <- read.csv("project-3-files/glossary_sources/code_job_description.csv")
-code_job_description_map <- read.csv("project-3-files/code_job_description_map.csv")
-code_job_description_n1 <- read.csv("project-3-files/glossary_sources/code_job_description_n1.csv")
-code_job_description_n2 <- read.csv("project-3-files/glossary_sources/code_job_description_n2.csv")
+names(learning_set_complete)
 
-# merge the additional information for job_description_retired
-code_job_description_retired_map <-code_job_description_map
-names(code_job_description_retired_map) <- c("job_description_retired", "N2_retired", "N1_retired")
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "job_description_retired", all = TRUE),
-  list(
-    learning_set_complete,code_job_description_retired_map
-  )
-)
-
-# merge the additional information for job_description
-names(code_job_description_map) <- c("job_description", "N2", "N1")
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "job_description", all = TRUE),
-  list(
-    learning_set_complete,code_job_description_map
-  )
-)
-
-#############################
-## Departments and regions ##
-#############################
-
-# merge with department_adm
-region_adm <- departments
-region_adm$department_name <- NULL
-names(region_adm)[names(region_adm) == "Code"] <- "department_adm"
-names(region_adm)[names(region_adm) == "region"] <- "region_adm"
-learning_set_complete <- Reduce(
-  function(x, y) merge(x, y, by = "department_adm", all = TRUE),
-  list(
-    learning_set_complete,region_adm
-  )
-)
-names(learning_set_complete) #To check that all the merges went well and that there are no mistakes in the names
-## Removal of the lines were there is no individual_id (which were added after the merges)
-learning_set_complete <- learning_set_complete[!(learning_set_complete$person_id %in% NA), ]
-
-#Verification of the job departments 
-#verification for matching values for department : does department_adm correspond to job_department ? former_department_retired ? or job_department_retired ? 
-job_department <- as.character(learning_set_complete$job_department)
+# Verification of department_adm vs. job/retired department variables
+job_department          <- as.character(learning_set_complete$job_department)
 former_department_retired <- as.character(learning_set_complete$former_department_retired)
-job_department_retired <- as.character(learning_set_complete$job_department_retired)
-department_adm <- as.character(learning_set_complete$department_adm)
+job_department_retired    <- as.character(learning_set_complete$job_department_retired)
+department_adm            <- as.character(learning_set_complete$department_adm)
 
-identical_department <- with(learning_set_complete,
-                             (job_department == department_adm| former_department_retired == department_adm | job_department_retired == department_adm) %in% TRUE |
-                               (is.na(job_department) & is.na(job_department_retired) & is.na(former_department_retired) & is.na(department_adm))
+identical_department <- (
+  (job_department == department_adm) %in% TRUE |
+    (former_department_retired == department_adm) %in% TRUE |
+    (job_department_retired == department_adm) %in% TRUE |
+    (is.na(job_department) & is.na(job_department_retired) &
+       is.na(former_department_retired) & is.na(department_adm))
 )
-sum(identical_department)    # department_adm is identical to at least one of the 3 others department variables, or the 4 missing variables
-sum(!identical_department)   # the other cases
-table(identical_department)
 
-identical_d <- (job_department == department_adm) %in% TRUE | (is.na(job_department) & is.na(department_adm))
-####17669 cases where department_adm is different from one of the 3 types of departments and only 7355 where it is equal.Department_adm is related to the Insee code, i.e the code of the city of residence.
-##We can make the hypothesis that people work /have worked at least in the region in which they live and thus create a new column region_adm in the learning_set_complete to make the imputations (this will be useful afterwards, when using different data for the predictive models)
+print(table(identical_department))
 
-## 1.3 - MISSING DATA AND ODD DESCRIPTIVE STATISTICS 
-write.csv(learning_set_complete, "learning_set_complete.csv", row.names = FALSE)
+identical_d_job <- (job_department == department_adm) %in% TRUE |
+  (is.na(job_department) & is.na(department_adm))
+print(table(identical_d_job))
 
-## 1.4 - GLOSSARY WITH CORRESPONDING VARIABLES 
-
-## creation of the glossary
-
-files <- list.files("project-3-files/glossary_sources", pattern = "\\.csv$", full.names = TRUE)
-glossary <- lapply(files, read_csv, col_types = cols(.default = "c")) |>
-  bind_rows() |>
-  select(Code, Libellé) |>
-  distinct() |>
-  arrange(Code)
-
-View(glossary)
-write_excel_csv(glossary, "glossary.csv")
 
 ############################
 ## PART 2 : Sanity checks ##
@@ -344,7 +347,7 @@ d <- learning_set_complete %>%
   ) %>%
   add_count(person_id, name = "n_person_id")
             
-### to identify and show all the possible incoherences
+
 flags <- d %>%
   transmute(
     person_id,
@@ -417,7 +420,7 @@ flags <- d %>%
 flag_counts <- sort(colSums(flags[-1]), decreasing = TRUE)
 print(flag_counts)
 
-#### 2.3 - HANDLING OF INCOHERENT CASES
+#### 2.3 - HANDLING INCOHERENT CASES
 train_clean <- learning_set_complete
 
 #######################
