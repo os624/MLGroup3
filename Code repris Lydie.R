@@ -326,6 +326,8 @@ d <- learning_set_complete %>%
     has_ret_wc     = !is.na(working_conditions_retired),
     has_ret_hours  = !is.na(working_hours_retired),
     has_former_et  = !is.na(ret_et_code),
+    working_hours  = !is.na(working_hours),
+    working_conditions = !is.na(working_conditions),
     
     is_self_emp      = et_code %in% self_emp_codes,
     is_salaried_et   = et_code %in% salaried_codes,
@@ -374,6 +376,7 @@ flags <- d %>%
     extreme_salary          = has_salary & not_app_or_intern & (salary < 6147.36), ##here 6147.36 corresponds to the lowest possible annual gross wage for apprenticeship (512.28*12)
     emp_count_zero_or_neg   = !is.na(employee_count) & employee_count <= 0,
     job_desc_retired_active = !is.na(job_description_retired) & !retired,
+    working_condition_working_hours_mismatch = working_conditions=="C" & working_hours<1607 & extreme_salary==FALSE,
     
     # Retirement & former-job consistency
     retired_no_age          = !is.na(retirement_pay) & is.na(retirement_age),
@@ -535,6 +538,8 @@ cible_status_to_correct_no_student <-train_clean$person_id %in% ids_status_to_co
 sum(ids_status_to_correct_no_student %in%train_clean$person_id)# number of lines concerned, correct : 546 individuals for which the modification needs to be done (<=> all full-time changed into part-time because of the mismatch)
 train_clean[cible_status_to_correct_no_student, c("person_id", "working_conditions")] # check before modification : correct
 train_clean$working_conditions[cible_status_to_correct] <- "P"
+
+
 
 
 ######################################
